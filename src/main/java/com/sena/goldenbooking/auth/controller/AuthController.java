@@ -3,6 +3,7 @@ package com.sena.goldenbooking.auth.controller;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -35,6 +36,7 @@ import com.sena.goldenbooking.compartido.exception.RecursoNoEncontradoException;
 import com.sena.goldenbooking.compartido.exception.RefreshTokenInvalidoException;
 import com.sena.goldenbooking.compartido.exception.RespuestaError;
 import com.sena.goldenbooking.compartido.exception.SolicitudInvalidaException;
+import com.sena.goldenbooking.demo.CuentaDemoService;
 import com.sena.goldenbooking.security.JwtService;
 import com.sena.goldenbooking.usuarios.model.EstadoUsuario;
 import com.sena.goldenbooking.usuarios.model.Usuario;
@@ -42,6 +44,7 @@ import com.sena.goldenbooking.usuarios.model.UsuarioAuth;
 import com.sena.goldenbooking.usuarios.repository.UsuarioAuthRepository;
 import com.sena.goldenbooking.usuarios.repository.UsuarioRepository;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 
@@ -61,6 +64,7 @@ public class AuthController {
     private final RefreshTokenService refreshTokenService;
     private final TokenService tokenService;
     private final RateLimitService rateLimitService;    // ← NUEVO campo (Hallazgo 6)
+    private final CuentaDemoService cuentaDemo;
 
     private static final String COOKIE_REFRESH = "refreshToken";
 
@@ -75,6 +79,7 @@ public class AuthController {
     // Rate limiting: máximo de intentos antes de bloquear, y minutos que dura el bloqueo.
     private static final int MAX_INTENTOS_LOGIN = 5;
     private static final int VENTANA_LOGIN_MINUTOS = 15;
+    private static final int MAX_ENTRADAS_DEMO = 20;
     private static final int MAX_INTENTOS_RECUPERACION = 3;
     private static final int VENTANA_RECUPERACION_MINUTOS = 15;
 
@@ -91,7 +96,7 @@ public class AuthController {
             AuthService authService,                   // ← NUEVO parámetro
             TokenService tokenService,   
             RefreshTokenService refreshTokenService, EmailService emailService,
-            RateLimitService rateLimitService) {
+            RateLimitService rateLimitService, CuentaDemoService cuentaDemo) {
         this.jwtService = jwtService;
         this.authManager = authManager;
         this.authRepo = authRepo;
@@ -102,6 +107,7 @@ public class AuthController {
         this.refreshTokenService = refreshTokenService;
         this.emailService = emailService;
         this.rateLimitService = rateLimitService;
+        this.cuentaDemo = cuentaDemo;
     }
 
     @PostMapping("/login")
@@ -141,6 +147,28 @@ public class AuthController {
         // Login exitoso: reseteamos el contador de intentos fallidos.
         rateLimitService.limpiar(claveLimite);
 
+        return ResponseEntity.ok(abrirSesion(auth, perfil, response));
+    }
+
+    // Entrar a la cuenta de demostración, sin contraseña (ver CuentaDemoService).
+    // El límite es por IP: cada entrada guarda un refresh token en la base.
+    @PostMapping("/demo")
+    public ResponseEntity<Map<String, Object>> demo(HttpServletRequest request, HttpServletResponse response) {
+        String claveLimite = "demo:" + request.getRemoteAddr();
+        rateLimitService.verificarNoBloqueado(claveLimite, MAX_ENTRADAS_DEMO);
+        rateLimitService.registrarIntento(claveLimite, VENTANA_LOGIN_MINUTOS);
+
+        UsuarioAuth auth = cuentaDemo.obtener();
+        Usuario perfil = usuarioRepo.findById(auth.getId())
+                .orElseThrow(() -> new RecursoNoEncontradoException("Perfil no encontrado"));
+
+        Map<String, Object> respuesta = abrirSesion(auth, perfil, response);
+        respuesta.put("demo", true);
+        return ResponseEntity.ok(respuesta);
+    }
+
+    /** Emite el access token y la cookie de refresh, y arma la respuesta que espera el frontend. */
+    private Map<String, Object> abrirSesion(UsuarioAuth auth, Usuario perfil, HttpServletResponse response) {
         List<String> roles = auth.getRls().stream()
                 .map(Enum::name)
                 .toList();
@@ -157,7 +185,7 @@ public class AuthController {
         RefreshTokenPair refresh = refreshTokenService.crearNuevoRefreshToken(perfil.getId());
         setRefreshCookie(response, refresh.rawToken(), refresh.expiracion());
 
-        Map<String, Object> respuesta = Map.of(
+        return new LinkedHashMap<>(Map.of(
                 "timestamp", LocalDateTime.now(),
                 "status", 200,
                 "id", perfil.getId(),
@@ -166,9 +194,7 @@ public class AuthController {
                 "nombreCompleto", perfil.getNomUsr() + " " + perfil.getApellUsr(),
                 "roles", roles,
                 "token", token
-        );
-
-        return ResponseEntity.ok(respuesta);
+        ));
     }
 
     // ── REFRESH ──────────────────────────────────────────────────

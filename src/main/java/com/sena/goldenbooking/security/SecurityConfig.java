@@ -53,6 +53,7 @@ public class SecurityConfig {
                         // ── Públicas ─────────────────────────────────────────
                     .requestMatchers(
                         "/auth/login",
+                        "/auth/demo",                    // cuenta de demostración, sin contraseña
                         // Público: debe poder cerrarse sesión aunque el access token
                         // ya haya expirado (si no, el refresh token nunca se revocaba).
                         // AuthController.logout valida el token por su cuenta.

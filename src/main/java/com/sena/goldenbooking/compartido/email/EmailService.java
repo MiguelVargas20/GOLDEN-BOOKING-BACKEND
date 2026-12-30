@@ -45,6 +45,7 @@ public class EmailService {
     // respuesta al frontend.
     @Async
     public void enviarCorreoSimple(String destinatario, String asunto, String cuerpo) {
+        if (noEntregable(destinatario)) return;
         // Al ser @Async, un error aquí ya no le llega a quien llamó: se
         // registra en el log para que no se pierda en silencio.
         try {
@@ -70,6 +71,7 @@ public class EmailService {
      */
     @Async
     public void enviarCorreoHtml(String destinatario, String asunto, String html) {
+        if (noEntregable(destinatario)) return;
         try {
             if (brevo.activo()) {
                 brevo.enviar(destinatario, asunto, html, true, Map.of());
@@ -128,6 +130,7 @@ public class EmailService {
     @Async
     public void enviarConfirmacionReserva(String destinatario, String tituloEvento,
             String descripcionHtml, LocalDateTime inicio, LocalDateTime fin) {
+        if (noEntregable(destinatario)) return;
         try {
             // 1. Construir el .ics en memoria
             byte[] icsBytes = generarIcs(tituloEvento, inicio, fin);
@@ -150,6 +153,11 @@ public class EmailService {
         } catch (Exception e) {
             throw new RuntimeException("No se pudo enviar la confirmación: " + e.getMessage());
         }
+    }
+
+    /** Dominio reservado (RFC 2606) que usa la cuenta demo: enviarle gastaría la cuota y rebotaría. */
+    private static boolean noEntregable(String destinatario) {
+        return destinatario != null && destinatario.endsWith(".invalid");
     }
 
     private byte[] generarIcs(String titulo, LocalDateTime inicio, LocalDateTime fin) throws Exception {
