@@ -43,33 +43,33 @@ public class CargoController {
         return ResponseEntity.ok(service.miCuenta(usuarioService.obtenerDocumentoPorUsername(authentication.getName())));
     }
 
-    @Operation(summary = "Estado de cuenta de un cliente (ADMIN)",
+    @Operation(summary = "Estado de cuenta de un cliente (ADMIN o RECEPCION)",
             description = "Consumos, total pendiente y las reservas activas o cuenta de socio a las que se puede cargar.")
     @GetMapping("/cuenta/{documento}")
     public ResponseEntity<CuentaClienteDto> cuenta(@PathVariable String documento) {
         return ResponseEntity.ok(service.cuenta(documento));
     }
 
-    @Operation(summary = "Consumos pendientes de pago de todos los clientes (ADMIN)")
+    @Operation(summary = "Consumos pendientes de pago de todos los clientes (ADMIN o RECEPCION)")
     @GetMapping("/pendientes")
     public ResponseEntity<List<CargoDto>> pendientes() {
         return ResponseEntity.ok(service.pendientes());
     }
 
-    @Operation(summary = "Registrar un consumo (ADMIN)",
+    @Operation(summary = "Registrar un consumo (ADMIN o RECEPCION)",
             description = "Se carga a una reserva confirmada que aún no termina o a la cuenta de socio. El cliente recibe una notificación.")
     @PostMapping
     public ResponseEntity<CargoDto> registrar(@Valid @RequestBody CargoDto dto, Authentication authentication) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.registrar(dto, authentication.getName()));
     }
 
-    @Operation(summary = "Marcar un consumo como pagado (ADMIN)")
+    @Operation(summary = "Marcar un consumo como pagado (ADMIN o RECEPCION)")
     @PatchMapping("/{id}/pagar")
     public ResponseEntity<CargoDto> pagar(@PathVariable String id, Authentication authentication) {
         return ResponseEntity.ok(service.pagar(id, authentication.getName()));
     }
 
-    @Operation(summary = "Pagar los pendientes de un cliente (ADMIN)",
+    @Operation(summary = "Pagar los pendientes de un cliente (ADMIN o RECEPCION)",
             description = "Con idReserva: los de esa reserva (check-out). Con soloCuentaSocio: los de la cuenta de socio (fin de mes). Sin nada: todos.")
     @PatchMapping("/cuenta/{documento}/pagar")
     public ResponseEntity<CargoService.ResumenPago> pagarPendientes(@PathVariable String documento,

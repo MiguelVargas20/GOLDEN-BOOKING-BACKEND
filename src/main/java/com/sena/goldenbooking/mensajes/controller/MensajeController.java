@@ -66,7 +66,7 @@ public class MensajeController {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.enviar(dto));
     }
 
-    // GET /api/contacto — solo ADMIN, para revisar los mensajes recibidos
+    // GET /api/contacto — personal (ADMIN o RECEPCION), para revisar los mensajes recibidos
     // Si se envía "nombre", filtra por remitente (búsqueda parcial, sin mayúsculas/minúsculas)
     @GetMapping
     public ResponseEntity<Map<String, Object>> listar(
@@ -87,19 +87,19 @@ public class MensajeController {
         ));
     }
 
-    // GET /api/contacto/no-leidos/count — solo ADMIN, para el badge del banner
+    // GET /api/contacto/no-leidos/count — personal (ADMIN o RECEPCION), para el badge del banner
     @GetMapping("/no-leidos/count")
     public ResponseEntity<Map<String, Long>> contarNoLeidos() {
         return ResponseEntity.ok(Map.of("noLeidos", service.contarNoLeidos()));
     }
 
-    // PATCH /api/contacto/{id}/leido — solo ADMIN
+    // PATCH /api/contacto/{id}/leido — personal (ADMIN o RECEPCION)
     @PatchMapping("/{id}/leido")
     public ResponseEntity<MensajeDto> marcarLeido(@PathVariable String id) {
         return ResponseEntity.ok(service.marcarLeido(id));
     }
 
-    // PATCH /api/contacto/{id}/responder — solo ADMIN, envía la respuesta por correo al usuario
+    // PATCH /api/contacto/{id}/responder — personal (ADMIN o RECEPCION), envía la respuesta por correo al usuario
     @PatchMapping("/{id}/responder")
     public ResponseEntity<MensajeDto> responder(@PathVariable String id,
                                                  @Valid @RequestBody ResponderMensajeDto dto) {

@@ -197,6 +197,19 @@ public class UsuarioServiceImpl implements UsuarioService {
     }
 
     @Override
+    public UsuarioDto obtenerClientePorDocNum(String docnum) {
+        UsuarioDto dto = obtenerPorDocNum(docnum);
+        boolean esPersonal = authRepo.findById(dto.getId())
+                .map(a -> a.getRls() != null && a.getRls().stream().anyMatch(Rol::esPersonal))
+                .orElse(false);
+        if (esPersonal) {
+            // Mismo mensaje que si no existiera: no revela que es una cuenta del personal
+            throw new RecursoNoEncontradoException("Usuario no encontrado con documento: " + docnum);
+        }
+        return dto;
+    }
+
+    @Override
     public UsuarioDto actualizarUsuario(String id, UsuarioDto dto, String usernameSolicitante) {
         log.info("Actualizando usuario con ID: {}", id);
         Usuario usuario = userRepo.findById(id)

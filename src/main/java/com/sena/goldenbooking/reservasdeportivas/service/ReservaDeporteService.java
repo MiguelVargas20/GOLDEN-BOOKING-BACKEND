@@ -36,12 +36,12 @@ public interface ReservaDeporteService {
     Map<EstadoReserva, Long> resumenPorEstado();
 
     /** Solo el dueño de la reserva o un ADMIN (protección IDOR). */
-    ReservaDeporteDto obtenerPorId(String id, String docUsuarioSolicitante, boolean esAdmin);
+    ReservaDeporteDto obtenerPorId(String id, String docUsuarioSolicitante, boolean esPersonal);
 
-    List<ReservaDeporteDto> obtenerPorReserva(String idReserva, String docUsuarioSolicitante, boolean esAdmin);
+    List<ReservaDeporteDto> obtenerPorReserva(String idReserva, String docUsuarioSolicitante, boolean esPersonal);
 
     /** Solo permite cambiar los extras (implementos, entrenador). Dueño o ADMIN. */
-    ReservaDeporteDto actualizar(String id, ReservaDeporteDto dto, String docUsuarioSolicitante, boolean esAdmin);
+    ReservaDeporteDto actualizar(String id, ReservaDeporteDto dto, String docUsuarioSolicitante, boolean esPersonal);
 
     /** ADMIN aprueba una reserva PENDIENTE → CONFIRMADA y se avisa al cliente por correo (con .ics). */
     ReservaDeporteDto confirmar(String id);
@@ -50,7 +50,7 @@ public interface ReservaDeporteService {
      * Cancela la reserva. El CLIENTE solo la suya y con 24 h de anticipación;
      * el ADMIN cualquiera, con motivo obligatorio que se envía al cliente.
      */
-    ReservaDeporteDto cancelar(String id, String docUsuarioSolicitante, boolean esAdmin, String motivo);
+    ReservaDeporteDto cancelar(String id, String docUsuarioSolicitante, boolean esPersonal, String motivo);
 
     /**
      * Cambia el horario sin cancelar la reserva. Mismas reglas que al crear
@@ -58,10 +58,10 @@ public interface ReservaDeporteService {
      * la suya, con 24 h de anticipación; si ya estaba aprobada vuelve a quedar
      * PENDIENTE. El ADMIN puede reprogramar cualquiera y se avisa al cliente.
      */
-    ReservaDeporteDto reprogramar(String id, LocalDateTime inicio, LocalDateTime fin, String docUsuarioSolicitante, boolean esAdmin);
+    ReservaDeporteDto reprogramar(String id, LocalDateTime inicio, LocalDateTime fin, String docUsuarioSolicitante, boolean esPersonal);
 
     /** Reemplaza los acompañantes (dueño o ADMIN; reservas pendientes o confirmadas; respeta la capacidad). */
-    ReservaDeporteDto actualizarMiembros(String id, List<MiembroReserva> miembros, String docUsuarioSolicitante, boolean esAdmin);
+    ReservaDeporteDto actualizarMiembros(String id, List<MiembroReserva> miembros, String docUsuarioSolicitante, boolean esPersonal);
 
     /** Reservas del usuario autenticado (más recientes primero). */
     List<ReservaDeporteDto> obtenerPorUsuario(String docUsuario);

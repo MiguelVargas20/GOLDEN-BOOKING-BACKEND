@@ -16,7 +16,7 @@ import lombok.extern.slf4j.Slf4j;
  * cancela una reserva (así el contador de pendientes y el dashboard se
  * actualizan al instante, sin esperar el sondeo de cada minuto).
  *
- * El canal "/topic/admin/**" está protegido: solo un ADMIN autenticado
+ * El canal "/topic/admin/**" está protegido: solo el personal (ADMIN o RECEPCION) autenticado
  * puede suscribirse (ver security.WebSocketAuthInterceptor).
  */
 @Slf4j

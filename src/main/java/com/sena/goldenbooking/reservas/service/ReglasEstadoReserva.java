@@ -66,9 +66,9 @@ public final class ReglasEstadoReserva {
      * correo). Para el cliente el motivo es opcional.
      * @return el motivo sin espacios sobrantes, o null si no se envió.
      */
-    public static String validarMotivo(String motivo, boolean esAdmin) {
+    public static String validarMotivo(String motivo, boolean esPersonal) {
         String limpio = motivo == null ? null : motivo.trim();
-        if (esAdmin && (limpio == null || limpio.length() < LONGITUD_MINIMA_MOTIVO)) {
+        if (esPersonal && (limpio == null || limpio.length() < LONGITUD_MINIMA_MOTIVO)) {
             throw new SolicitudInvalidaException(
                     "Indica el motivo de la cancelación (mínimo " + LONGITUD_MINIMA_MOTIVO
                             + " caracteres). Se le enviará al cliente.");

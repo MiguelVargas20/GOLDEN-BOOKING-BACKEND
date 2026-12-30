@@ -71,13 +71,15 @@ class WebSocketAuthInterceptorTest {
     }
 
     @Test
-    void soloElAdminSeSuscribeAlCanalDeAdmin() {
+    void soloElPersonalSeSuscribeAlCanalDeAdmin() {
         assertThrows(AccessDeniedException.class,
                 () -> interceptor.preSend(mensaje(StompCommand.SUBSCRIBE, "/topic/admin/reservas", null, null), canal));
         assertThrows(AccessDeniedException.class,
                 () -> interceptor.preSend(mensaje(StompCommand.SUBSCRIBE, "/topic/admin/reservas", null, usuario("ROL_CLIENTE")), canal));
         assertDoesNotThrow(
                 () -> interceptor.preSend(mensaje(StompCommand.SUBSCRIBE, "/topic/admin/reservas", null, usuario("ROL_ADMIN")), canal));
+        assertDoesNotThrow(
+                () -> interceptor.preSend(mensaje(StompCommand.SUBSCRIBE, "/topic/admin/reservas", null, usuario("ROL_RECEPCION")), canal));
     }
 
     @Test

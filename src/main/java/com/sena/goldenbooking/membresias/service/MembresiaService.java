@@ -114,11 +114,11 @@ public class MembresiaService {
 
     // ── Panel de socios ────────────────────────────────────────────────────
 
-    /** Clientes (sin administradores) con su categoría y cuántas reservas han hecho; los sugeridos primero. */
+    /** Clientes (sin el personal del club) con su categoría y cuántas reservas han hecho; los sugeridos primero. */
     public List<SocioDto> listarClientes() {
         int umbral = obtenerConfig().getReservasParaSugerir();
-        Set<String> admins = authRepo.findAll().stream()
-                .filter(a -> a.getRls() != null && a.getRls().contains(Rol.ROL_ADMIN))
+        Set<String> personal = authRepo.findAll().stream()
+                .filter(a -> a.getRls() != null && a.getRls().stream().anyMatch(Rol::esPersonal))
                 .map(UsuarioAuth::getId).collect(Collectors.toSet());
         Map<String, Long> reservasPorDoc = Stream.concat(
                         reservaDeporteRepo.findByEstadoIn(CUENTAN).stream().map(ReservaDeporte::getDocUsuario),
@@ -127,7 +127,7 @@ public class MembresiaService {
                 .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
 
         return usuarioRepo.findAll().stream()
-                .filter(u -> !admins.contains(u.getId()))
+                .filter(u -> !personal.contains(u.getId()))
                 .map(u -> aSocio(u, reservasPorDoc, umbral))
                 .sorted(Comparator.comparing(SocioDto::sugerido).reversed()
                         .thenComparing(Comparator.comparingLong(SocioDto::reservas).reversed()))

@@ -38,6 +38,13 @@ class HistorialReservaTest {
     }
 
     @Test
+    void distingueARecepcionDelAdministrador() {
+        autenticar("camila", "ROL_RECEPCION");
+
+        assertEquals("RECEPCION", HistorialReserva.evento(AccionReserva.CONFIRMADA, null).getRol());
+    }
+
+    @Test
     void registraAlCliente() {
         autenticar("laura", "ROL_CLIENTE");
 

@@ -259,16 +259,16 @@ public class ReservaDeporteServiceImpl implements ReservaDeporteService {
     }
 
     @Override
-    public ReservaDeporteDto obtenerPorId(String id, String docUsuarioSolicitante, boolean esAdmin) {
+    public ReservaDeporteDto obtenerPorId(String id, String docUsuarioSolicitante, boolean esPersonal) {
         ReservaDeporte rd = buscar(id);
-        validarDuenoOAdmin(rd, docUsuarioSolicitante, esAdmin, "ver");
+        validarDuenoOAdmin(rd, docUsuarioSolicitante, esPersonal, "ver");
         return mapper.toDto(rd);
     }
 
     @Override
-    public List<ReservaDeporteDto> obtenerPorReserva(String idReserva, String docUsuarioSolicitante, boolean esAdmin) {
+    public List<ReservaDeporteDto> obtenerPorReserva(String idReserva, String docUsuarioSolicitante, boolean esPersonal) {
         List<ReservaDeporte> resultado = reservaDeporteRepo.findByIdReserva(idReserva);
-        if (!esAdmin) {
+        if (!esPersonal) {
             resultado = resultado.stream()
                     .filter(rd -> docUsuarioSolicitante != null && docUsuarioSolicitante.equals(rd.getDocUsuario()))
                     .toList();
@@ -304,9 +304,9 @@ public class ReservaDeporteServiceImpl implements ReservaDeporteService {
     // ═══════════════════════════════════════════════════════════════════════
 
     @Override
-    public ReservaDeporteDto actualizar(String id, ReservaDeporteDto dto, String docUsuarioSolicitante, boolean esAdmin) {
+    public ReservaDeporteDto actualizar(String id, ReservaDeporteDto dto, String docUsuarioSolicitante, boolean esPersonal) {
         ReservaDeporte rd = buscar(id);
-        validarDuenoOAdmin(rd, docUsuarioSolicitante, esAdmin, "modificar");
+        validarDuenoOAdmin(rd, docUsuarioSolicitante, esPersonal, "modificar");
         if (rd.getEstado() == EstadoReserva.CANCELADA || rd.getEstado() == EstadoReserva.FINALIZADA) {
             throw new ConflictoDeNegocioException("No se puede modificar una reserva cancelada o finalizada.");
         }
@@ -336,19 +336,19 @@ public class ReservaDeporteServiceImpl implements ReservaDeporteService {
     }
 
     @Override
-    public ReservaDeporteDto cancelar(String id, String docUsuarioSolicitante, boolean esAdmin, String motivo) {
+    public ReservaDeporteDto cancelar(String id, String docUsuarioSolicitante, boolean esPersonal, String motivo) {
         ReservaDeporte rd = buscar(id);
-        validarDuenoOAdmin(rd, docUsuarioSolicitante, esAdmin, "cancelar");
+        validarDuenoOAdmin(rd, docUsuarioSolicitante, esPersonal, "cancelar");
         ReglasEstadoReserva.validarCancelable(rd.getEstado());
-        String motivoLimpio = ReglasEstadoReserva.validarMotivo(motivo, esAdmin);
+        String motivoLimpio = ReglasEstadoReserva.validarMotivo(motivo, esPersonal);
 
-        if (!esAdmin && rd.getFechaReserva().isBefore(ZonaHoraria.ahora().plusHours(HORAS_MINIMAS_CANCELACION))) {
+        if (!esPersonal && rd.getFechaReserva().isBefore(ZonaHoraria.ahora().plusHours(HORAS_MINIMAS_CANCELACION))) {
             throw new ConflictoDeNegocioException("No se puede cancelar con menos de 24 horas de anticipación.");
         }
 
         rd.setEstado(EstadoReserva.CANCELADA);
         rd.setFechaCancelacion(ZonaHoraria.ahora());
-        rd.setCanceladaPor(esAdmin ? CanceladaPor.ADMINISTRADOR : CanceladaPor.CLIENTE);
+        rd.setCanceladaPor(esPersonal ? CanceladaPor.ADMINISTRADOR : CanceladaPor.CLIENTE);
         rd.setMotivoCancelacion(motivoLimpio);
         rd.setHistorial(HistorialReserva.agregar(rd.getHistorial(), HistorialReserva.evento(AccionReserva.CANCELADA, motivoLimpio)));
         ReservaDeporte guardada = reservaDeporteRepo.save(rd);
@@ -356,7 +356,7 @@ public class ReservaDeporteServiceImpl implements ReservaDeporteService {
 
         notificarWebSocket(guardada, "DISPONIBLE", "El espacio " + rd.getTipoCancha() + " quedó disponible.");
         enviarCorreo(guardada, Correo.CANCELADA, motivoLimpio);
-        if (esAdmin) {
+        if (esPersonal) {
             notificaciones.notificar(guardada.getDocUsuario(), TipoNotificacion.RESERVA_CANCELADA, TipoReserva.DEPORTE, id,
                     "Reserva cancelada", "La administración canceló tu reserva de " + guardada.getTipoCancha() + " del "
                             + PlantillasCorreoReserva.fecha(guardada.getFechaReserva()) + ". Motivo: " + motivoLimpio);
@@ -371,14 +371,14 @@ public class ReservaDeporteServiceImpl implements ReservaDeporteService {
 
     @Override
     public ReservaDeporteDto reprogramar(String id, LocalDateTime inicio, LocalDateTime fin,
-                                         String docUsuarioSolicitante, boolean esAdmin) {
+                                         String docUsuarioSolicitante, boolean esPersonal) {
         if (inicio == null || fin == null) {
             throw new SolicitudInvalidaException("Indica el nuevo horario.");
         }
         ReservaDeporte rd = buscar(id);
-        validarDuenoOAdmin(rd, docUsuarioSolicitante, esAdmin, "reprogramar");
+        validarDuenoOAdmin(rd, docUsuarioSolicitante, esPersonal, "reprogramar");
         ReglasEstadoReserva.validarReprogramable(rd.getEstado());
-        if (!esAdmin && rd.getFechaReserva().isBefore(ZonaHoraria.ahora().plusHours(HORAS_MINIMAS_CANCELACION))) {
+        if (!esPersonal && rd.getFechaReserva().isBefore(ZonaHoraria.ahora().plusHours(HORAS_MINIMAS_CANCELACION))) {
             throw new ConflictoDeNegocioException("No se puede reprogramar con menos de 24 horas de anticipación.");
         }
         if (inicio.equals(rd.getFechaReserva()) && fin.equals(rd.getFechaFinReserva())) {
@@ -388,7 +388,7 @@ public class ReservaDeporteServiceImpl implements ReservaDeporteService {
         // Mismas reglas que al crear: espacio activo, horario de apertura, 1 hora mínima
         EspacioDeportivo espacio = espacioService.obtenerReservable(rd.getEspacioId());
         validarFechas(inicio, fin, espacio);
-        if (!esAdmin) beneficioDe(rd.getDocUsuario()).validarAnticipacion(inicio.toLocalDate());
+        if (!esPersonal) beneficioDe(rd.getDocUsuario()).validarAnticipacion(inicio.toLocalDate());
         double precioTotal = BeneficioVigente.aplicar(
                 ChronoUnit.MINUTES.between(inicio, fin) / 60.0 * espacio.getTarifaHora(), rd.getDescuento());
         String anterior = PlantillasCorreoReserva.fecha(rd.getFechaReserva()) + " – "
@@ -407,7 +407,7 @@ public class ReservaDeporteServiceImpl implements ReservaDeporteService {
             }
 
             // Si el cliente cambia una reserva ya aprobada, la administración debe aprobar el nuevo horario
-            vuelveAPendiente = !esAdmin && rd.getEstado() == EstadoReserva.CONFIRMADA;
+            vuelveAPendiente = !esPersonal && rd.getEstado() == EstadoReserva.CONFIRMADA;
             rd.setFechaReserva(inicio);
             rd.setFechaFinReserva(fin);
             rd.setPrecio(precioTotal);
@@ -427,7 +427,7 @@ public class ReservaDeporteServiceImpl implements ReservaDeporteService {
 
         notificarWebSocket(guardada, "OCUPADO", "El espacio " + guardada.getTipoCancha() + " cambió de horario.");
         enviarCorreo(guardada, Correo.REPROGRAMADA, null);
-        if (esAdmin) {
+        if (esPersonal) {
             notificaciones.notificar(guardada.getDocUsuario(), TipoNotificacion.RESERVA_REPROGRAMADA, TipoReserva.DEPORTE, id,
                     "Reserva reprogramada", "La administración cambió tu reserva de " + guardada.getTipoCancha()
                             + " al " + PlantillasCorreoReserva.fecha(inicio) + ".");
@@ -440,9 +440,9 @@ public class ReservaDeporteServiceImpl implements ReservaDeporteService {
     }
 
     @Override
-    public ReservaDeporteDto actualizarMiembros(String id, List<MiembroReserva> miembros, String docUsuarioSolicitante, boolean esAdmin) {
+    public ReservaDeporteDto actualizarMiembros(String id, List<MiembroReserva> miembros, String docUsuarioSolicitante, boolean esPersonal) {
         ReservaDeporte rd = buscar(id);
-        validarDuenoOAdmin(rd, docUsuarioSolicitante, esAdmin, "modificar");
+        validarDuenoOAdmin(rd, docUsuarioSolicitante, esPersonal, "modificar");
         ReglasEstadoReserva.validarReprogramable(rd.getEstado());
         Integer capacidad = espacioService.obtenerReservable(rd.getEspacioId()).getCapacidad();
         List<MiembroReserva> limpios = ReglasMiembros.validar(miembros, rd.getDocUsuario(), capacidad);
@@ -472,8 +472,8 @@ public class ReservaDeporteServiceImpl implements ReservaDeporteService {
                 .orElseThrow(() -> new ReservaNoEncontradaException("La reserva no existe."));
     }
 
-    private void validarDuenoOAdmin(ReservaDeporte rd, String docUsuarioSolicitante, boolean esAdmin, String accion) {
-        if (!esAdmin && !rd.getDocUsuario().equals(docUsuarioSolicitante)) {
+    private void validarDuenoOAdmin(ReservaDeporte rd, String docUsuarioSolicitante, boolean esPersonal, String accion) {
+        if (!esPersonal && !rd.getDocUsuario().equals(docUsuarioSolicitante)) {
             log.warn("Usuario {} intentó {} la reserva {} de otro usuario.", docUsuarioSolicitante, accion, rd.getIdReservaDeporte());
             throw new AccesoDenegadoException("No tienes permiso para " + accion + " esta reserva.");
         }

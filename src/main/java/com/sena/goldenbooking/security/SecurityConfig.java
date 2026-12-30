@@ -21,6 +21,11 @@ import com.sena.goldenbooking.compartido.exception.RespuestaError;
 @Configuration
 public class SecurityConfig {
 
+    private static final String ADMIN = "ROL_ADMIN";
+    /** Quienes atienden el club: gestionan reservas, consumos, mensajes y calendario. */
+    private static final String[] PERSONAL = {ADMIN, "ROL_RECEPCION"};
+    private static final String[] TODOS = {ADMIN, "ROL_RECEPCION", "ROL_CLIENTE"};
+
     // Inyectamos el filtro de JWT para que se pueda usar en la configuración de seguridad
     private final JwtFilter jwtFilter;
 
@@ -86,21 +91,23 @@ public class SecurityConfig {
                     ).permitAll()
 
                     // ── Perfil propio — VA PRIMERO antes que restricciones de ADMIN ──
-                    // Igual que en reservas: esta regla solo exige ADMIN o CLIENTE.
+                    // Igual que en reservas: esta regla solo exige una sesión.
                     // El chequeo de "es TU perfil" (comparando el id del JWT contra
                     // el {id} de la URL) vive en UsuarioController/validarPropioPerfil,
                     // no aquí.
-                    .requestMatchers(HttpMethod.GET,   "/api/usuarios/perfil/**").hasAnyAuthority("ROL_ADMIN", "ROL_CLIENTE")
-                    .requestMatchers(HttpMethod.PATCH, "/api/usuarios/perfil/**").hasAnyAuthority("ROL_ADMIN", "ROL_CLIENTE")
+                    .requestMatchers(HttpMethod.GET,   "/api/usuarios/perfil/**").hasAnyAuthority(TODOS)
+                    .requestMatchers(HttpMethod.PATCH, "/api/usuarios/perfil/**").hasAnyAuthority(TODOS)
 
                     // ── Solo ADMIN — Usuarios ─────────────────────────────
                     // Crear cuentas desde el panel (el registro público es /api/usuarios/registro, arriba).
                     // Antes POST /api/usuarios no tenía regla y caía en "cualquier autenticado".
-                    .requestMatchers(HttpMethod.POST,   "/api/usuarios", "/api/usuarios/").hasAuthority("ROL_ADMIN")
-                    .requestMatchers(HttpMethod.GET,    "/api/usuarios/**").hasAuthority("ROL_ADMIN")
-                    .requestMatchers(HttpMethod.PUT,    "/api/usuarios/**").hasAuthority("ROL_ADMIN")
-                    .requestMatchers(HttpMethod.PATCH,  "/api/usuarios/**").hasAuthority("ROL_ADMIN")
-                    .requestMatchers(HttpMethod.DELETE, "/api/usuarios/**").hasAuthority("ROL_ADMIN")
+                    .requestMatchers(HttpMethod.POST,   "/api/usuarios", "/api/usuarios/").hasAuthority(ADMIN)
+                    // Recepción busca al cliente por su documento (el service no le muestra cuentas del personal)
+                    .requestMatchers(HttpMethod.GET,    "/api/usuarios/doc/*").hasAnyAuthority(PERSONAL)
+                    .requestMatchers(HttpMethod.GET,    "/api/usuarios/**").hasAuthority(ADMIN)
+                    .requestMatchers(HttpMethod.PUT,    "/api/usuarios/**").hasAuthority(ADMIN)
+                    .requestMatchers(HttpMethod.PATCH,  "/api/usuarios/**").hasAuthority(ADMIN)
+                    .requestMatchers(HttpMethod.DELETE, "/api/usuarios/**").hasAuthority(ADMIN)
 
                     // ── Solo ADMIN — Habitaciones ─────────────────────────
                     // FIX: faltaba PATCH en esta lista. Sin esta línea, un PATCH a
@@ -108,48 +115,50 @@ public class SecurityConfig {
                     // de más abajo, que solo exige estar logueado (con cualquier rol) —
                     // así que cualquier CLIENTE podía cambiar el estado de una habitación
                     // (ej. ponerla en MANTENIMIENTO) sin ser admin.
-                    .requestMatchers(HttpMethod.POST,   "/api/habitaciones/**").hasAuthority("ROL_ADMIN")
-                    .requestMatchers(HttpMethod.PUT,    "/api/habitaciones/**").hasAuthority("ROL_ADMIN")
-                    .requestMatchers(HttpMethod.PATCH,  "/api/habitaciones/**").hasAuthority("ROL_ADMIN")
-                    .requestMatchers(HttpMethod.DELETE, "/api/habitaciones/**").hasAuthority("ROL_ADMIN")
+                    .requestMatchers(HttpMethod.POST,   "/api/habitaciones/**").hasAuthority(ADMIN)
+                    .requestMatchers(HttpMethod.PUT,    "/api/habitaciones/**").hasAuthority(ADMIN)
+                    .requestMatchers(HttpMethod.PATCH,  "/api/habitaciones/**").hasAuthority(ADMIN)
+                    .requestMatchers(HttpMethod.DELETE, "/api/habitaciones/**").hasAuthority(ADMIN)
 
                     // ── Solo ADMIN — Tipos de Habitación ─────────────────
-                    .requestMatchers(HttpMethod.POST,   "/api/tipohabitaciones/**").hasAuthority("ROL_ADMIN")
-                    .requestMatchers(HttpMethod.PUT,    "/api/tipohabitaciones/**").hasAuthority("ROL_ADMIN")
-                    .requestMatchers(HttpMethod.DELETE, "/api/tipohabitaciones/**").hasAuthority("ROL_ADMIN")
+                    .requestMatchers(HttpMethod.POST,   "/api/tipohabitaciones/**").hasAuthority(ADMIN)
+                    .requestMatchers(HttpMethod.PUT,    "/api/tipohabitaciones/**").hasAuthority(ADMIN)
+                    .requestMatchers(HttpMethod.DELETE, "/api/tipohabitaciones/**").hasAuthority(ADMIN)
 
-                    // ── Dashboard del administrador ──────────────────────
-                    .requestMatchers("/api/dashboard/**").hasAuthority("ROL_ADMIN")
-                    // Calendario de ocupación y reportes: solo ADMIN
-                    .requestMatchers("/api/calendario/**", "/api/reportes/**").hasAuthority("ROL_ADMIN")
+                    // ── Panel del día: el personal (recepción lo recibe sin los ingresos) ──
+                    .requestMatchers("/api/dashboard/**").hasAnyAuthority(PERSONAL)
+                    .requestMatchers("/api/calendario/**").hasAnyAuthority(PERSONAL)
+                    // Reportes (finanzas): solo ADMIN
+                    .requestMatchers("/api/reportes/**").hasAuthority(ADMIN)
                     // Eventos: los clientes ven los próximos; crear y editar solo ADMIN
-                    .requestMatchers(HttpMethod.GET, "/api/eventos/proximos").hasAnyAuthority("ROL_ADMIN", "ROL_CLIENTE")
-                    .requestMatchers("/api/eventos/**").hasAuthority("ROL_ADMIN")
-                    // Cargos: el cliente ve los suyos; registrar y cobrar solo ADMIN
-                    .requestMatchers(HttpMethod.GET, "/api/cargos/mios").hasAnyAuthority("ROL_ADMIN", "ROL_CLIENTE")
-                    .requestMatchers("/api/cargos/**").hasAuthority("ROL_ADMIN")
+                    .requestMatchers(HttpMethod.GET, "/api/eventos/proximos").hasAnyAuthority(TODOS)
+                    .requestMatchers("/api/eventos/**").hasAuthority(ADMIN)
+                    // Cargos: el cliente ve los suyos; el personal registra y cobra; borrar un consumo, solo ADMIN
+                    .requestMatchers(HttpMethod.GET, "/api/cargos/mios").hasAnyAuthority(TODOS)
+                    .requestMatchers(HttpMethod.DELETE, "/api/cargos/**").hasAuthority(ADMIN)
+                    .requestMatchers("/api/cargos/**").hasAnyAuthority(PERSONAL)
                     // Membresías: cada usuario ve la suya; el panel de socios es solo ADMIN
-                    .requestMatchers(HttpMethod.GET, "/api/membresias/mia").hasAnyAuthority("ROL_ADMIN", "ROL_CLIENTE")
-                    .requestMatchers("/api/membresias/**").hasAuthority("ROL_ADMIN")
+                    .requestMatchers(HttpMethod.GET, "/api/membresias/mia").hasAnyAuthority(TODOS)
+                    .requestMatchers("/api/membresias/**").hasAuthority(ADMIN)
                     // Notificaciones y calificaciones: cada usuario las suyas (el service usa su documento)
-                    .requestMatchers("/api/notificaciones/**").hasAnyAuthority("ROL_ADMIN", "ROL_CLIENTE")
-                    .requestMatchers(HttpMethod.GET,  "/api/calificaciones/**").hasAnyAuthority("ROL_ADMIN", "ROL_CLIENTE")
-                    .requestMatchers(HttpMethod.POST, "/api/calificaciones").hasAnyAuthority("ROL_ADMIN", "ROL_CLIENTE")
+                    .requestMatchers("/api/notificaciones/**").hasAnyAuthority(TODOS)
+                    .requestMatchers(HttpMethod.GET,  "/api/calificaciones/**").hasAnyAuthority(TODOS)
+                    .requestMatchers(HttpMethod.POST, "/api/calificaciones").hasAnyAuthority(TODOS)
 
-                    // ── Espacios deportivos: lectura ADMIN o CLIENTE, escritura solo ADMIN ──
-                    .requestMatchers(HttpMethod.GET,    "/api/espacios-deportivos/**").hasAnyAuthority("ROL_ADMIN", "ROL_CLIENTE")
-                    .requestMatchers(HttpMethod.POST,   "/api/espacios-deportivos/**").hasAuthority("ROL_ADMIN")
-                    .requestMatchers(HttpMethod.PUT,    "/api/espacios-deportivos/**").hasAuthority("ROL_ADMIN")
-                    .requestMatchers(HttpMethod.PATCH,  "/api/espacios-deportivos/**").hasAuthority("ROL_ADMIN")
-                    .requestMatchers(HttpMethod.DELETE, "/api/espacios-deportivos/**").hasAuthority("ROL_ADMIN")
+                    // ── Espacios deportivos: lectura cualquier rol, escritura solo ADMIN ──
+                    .requestMatchers(HttpMethod.GET,    "/api/espacios-deportivos/**").hasAnyAuthority(TODOS)
+                    .requestMatchers(HttpMethod.POST,   "/api/espacios-deportivos/**").hasAuthority(ADMIN)
+                    .requestMatchers(HttpMethod.PUT,    "/api/espacios-deportivos/**").hasAuthority(ADMIN)
+                    .requestMatchers(HttpMethod.PATCH,  "/api/espacios-deportivos/**").hasAuthority(ADMIN)
+                    .requestMatchers(HttpMethod.DELETE, "/api/espacios-deportivos/**").hasAuthority(ADMIN)
 
                     // ── Solo ADMIN — Eliminar reservas ────────────────────
-                    .requestMatchers(HttpMethod.DELETE, "/api/reservas/**").hasAuthority("ROL_ADMIN")
+                    .requestMatchers(HttpMethod.DELETE, "/api/reservas/**").hasAuthority(ADMIN)
 
-                    // ── ADMIN o CLIENTE — Reservas ────────────────────────
+                    // ── Cualquier rol — Reservas ────────────────────────
                     // OJO al agregar una ruta nueva aquí: esta regla solo exige
-                    // estar autenticado como ADMIN o CLIENTE — NO valida dueño.
-                    // La validación de "solo el dueño o un admin" vive en el
+                    // estar autenticado — NO valida dueño.
+                    // La validación de "solo el dueño o el personal" vive en el
                     // CONTROLLER de cada recurso (ReservaController,
                     // ReservaHotelController, ReservaDeporteController), comparando
                     // el docUsuario del JWT contra el dueño real de la reserva.
@@ -157,25 +166,25 @@ public class SecurityConfig {
                     // olvida ese chequeo en el controller, cualquier CLIENTE
                     // autenticado podría ver/editar reservas ajenas (fue justo
                     // el Hallazgo 2 de la auditoría — ver ReservaController).
-                    .requestMatchers(HttpMethod.GET,   "/api/reservas/**").hasAnyAuthority("ROL_ADMIN", "ROL_CLIENTE")
-                    .requestMatchers(HttpMethod.POST,  "/api/reservas/**").hasAnyAuthority("ROL_ADMIN", "ROL_CLIENTE")
-                    .requestMatchers(HttpMethod.PATCH, "/api/reservas/**").hasAnyAuthority("ROL_ADMIN", "ROL_CLIENTE")
+                    .requestMatchers(HttpMethod.GET,   "/api/reservas/**").hasAnyAuthority(TODOS)
+                    .requestMatchers(HttpMethod.POST,  "/api/reservas/**").hasAnyAuthority(TODOS)
+                    .requestMatchers(HttpMethod.PATCH, "/api/reservas/**").hasAnyAuthority(TODOS)
 
-                    // ── ADMIN o CLIENTE — Habitaciones lectura ────────────
-                    .requestMatchers(HttpMethod.GET, "/api/habitaciones/**").hasAnyAuthority("ROL_ADMIN", "ROL_CLIENTE")
-                    .requestMatchers(HttpMethod.GET, "/api/tipohabitaciones/**").hasAnyAuthority("ROL_ADMIN", "ROL_CLIENTE")
+                    // ── Cualquier rol — Habitaciones lectura ────────────
+                    .requestMatchers(HttpMethod.GET, "/api/habitaciones/**").hasAnyAuthority(TODOS)
+                    .requestMatchers(HttpMethod.GET, "/api/tipohabitaciones/**").hasAnyAuthority(TODOS)
 
-                    // ── ADMIN o CLIENTE — Mensajes de contacto ─────────────
-                    .requestMatchers(HttpMethod.POST, "/api/contacto").hasAnyAuthority("ROL_ADMIN", "ROL_CLIENTE")
+                    // ── Cualquier rol — Mensajes de contacto ─────────────
+                    .requestMatchers(HttpMethod.POST, "/api/contacto").hasAnyAuthority(TODOS)
 
-                    // ── ADMIN o CLIENTE — el usuario ve y gestiona SUS PROPIOS mensajes/respuestas
-                    // (deben ir ANTES que la regla general de abajo, que restringe todo /api/contacto/** a ADMIN)
-                    .requestMatchers(HttpMethod.GET,   "/api/contacto/mios/**").hasAnyAuthority("ROL_ADMIN", "ROL_CLIENTE")
-                    .requestMatchers(HttpMethod.PATCH, "/api/contacto/*/respuesta-vista").hasAnyAuthority("ROL_ADMIN", "ROL_CLIENTE")
+                    // ── Cualquier rol — el usuario ve y gestiona SUS PROPIOS mensajes/respuestas
+                    // (deben ir ANTES que la regla general de abajo, que restringe todo /api/contacto/** al personal)
+                    .requestMatchers(HttpMethod.GET,   "/api/contacto/mios/**").hasAnyAuthority(TODOS)
+                    .requestMatchers(HttpMethod.PATCH, "/api/contacto/*/respuesta-vista").hasAnyAuthority(TODOS)
 
-                    // ── Solo ADMIN — Mensajes de contacto ───────────────────
-                    .requestMatchers(HttpMethod.GET,   "/api/contacto/**").hasAuthority("ROL_ADMIN")
-                    .requestMatchers(HttpMethod.PATCH, "/api/contacto/**").hasAuthority("ROL_ADMIN")
+                    // ── Personal — Mensajes de contacto ───────────────────
+                    .requestMatchers(HttpMethod.GET,   "/api/contacto/**").hasAnyAuthority(PERSONAL)
+                    .requestMatchers(HttpMethod.PATCH, "/api/contacto/**").hasAnyAuthority(PERSONAL)
 
 
                     // ── Todo lo demás requiere JWT ────────────────────────

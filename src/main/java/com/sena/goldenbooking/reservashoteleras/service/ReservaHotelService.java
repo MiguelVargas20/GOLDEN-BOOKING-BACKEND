@@ -34,18 +34,18 @@ public interface ReservaHotelService {
     Map<EstadoReserva, Long> resumenPorEstado();
 
     /** Solo el dueño de la reserva o un ADMIN (protección IDOR). */
-    ReservaHotelDto obtenerPorId(String id, String docUsuarioSolicitante, boolean esAdmin);
+    ReservaHotelDto obtenerPorId(String id, String docUsuarioSolicitante, boolean esPersonal);
 
-    List<ReservaHotelDto> obtenerPorReserva(String idReserva, String docUsuarioSolicitante, boolean esAdmin);
+    List<ReservaHotelDto> obtenerPorReserva(String idReserva, String docUsuarioSolicitante, boolean esPersonal);
 
     /** Sin campos editables por ahora (fechas y precio no se cambian sin revalidar disponibilidad). */
-    ReservaHotelDto actualizar(String id, ReservaHotelDto dto, String docUsuarioSolicitante, boolean esAdmin);
+    ReservaHotelDto actualizar(String id, ReservaHotelDto dto, String docUsuarioSolicitante, boolean esPersonal);
 
     /**
      * Cancela la reserva. El CLIENTE solo la suya y con 24 h de anticipación;
      * el ADMIN cualquiera, con motivo obligatorio que se envía al cliente.
      */
-    ReservaHotelDto cancelar(String id, String docUsuarioSolicitante, boolean esAdmin, String motivo);
+    ReservaHotelDto cancelar(String id, String docUsuarioSolicitante, boolean esPersonal, String motivo);
 
     /**
      * Cambia las fechas sin cancelar la reserva. Mismas reglas que al crear
@@ -53,10 +53,10 @@ public interface ReservaHotelService {
      * solo la suya, con 24 h de anticipación; si ya estaba aprobada vuelve a
      * quedar PENDIENTE. El ADMIN puede reprogramar cualquiera y se avisa al cliente.
      */
-    ReservaHotelDto reprogramar(String id, LocalDateTime checkIn, LocalDateTime checkOut, String docUsuarioSolicitante, boolean esAdmin);
+    ReservaHotelDto reprogramar(String id, LocalDateTime checkIn, LocalDateTime checkOut, String docUsuarioSolicitante, boolean esPersonal);
 
     /** Reemplaza los acompañantes (dueño o ADMIN; reservas pendientes o confirmadas; respeta la capacidad). */
-    ReservaHotelDto actualizarMiembros(String id, List<MiembroReserva> miembros, String docUsuarioSolicitante, boolean esAdmin);
+    ReservaHotelDto actualizarMiembros(String id, List<MiembroReserva> miembros, String docUsuarioSolicitante, boolean esPersonal);
 
     /** Reservas del usuario autenticado (más recientes primero). */
     List<ReservaHotelDto> obtenerPorUsuario(String docUsuario);

@@ -21,7 +21,7 @@ import lombok.extern.slf4j.Slf4j;
  *
  *  - CONNECT: si trae "Authorization: Bearer ...", se valida con las mismas
  *    reglas que la API (JwtFilter.validarToken). Un token inválido se rechaza.
- *  - SUBSCRIBE a "/topic/admin/**": solo usuarios con ROL_ADMIN (los avisos
+ *  - SUBSCRIBE a "/topic/admin/**": solo el personal, ADMIN o RECEPCION (los avisos
  *    llevan nombres de clientes).
  *  - SEND a "/topic/**": prohibido. Solo el servidor publica; si no, un
  *    cliente podría enviar avisos falsos a los demás.
@@ -31,7 +31,6 @@ import lombok.extern.slf4j.Slf4j;
 public class WebSocketAuthInterceptor implements ChannelInterceptor {
 
     static final String PREFIJO_ADMIN = "/topic/admin";
-    private static final String ROL_ADMIN = "ROL_ADMIN";
 
     private final JwtFilter jwtFilter;
 
@@ -57,8 +56,8 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
                 accessor.setUser(r.autenticacion());
             }
         } else if (comando == StompCommand.SUBSCRIBE && destino != null && destino.startsWith(PREFIJO_ADMIN)) {
-            if (!esAdmin(accessor.getUser())) {
-                log.warn("Suscripción a {} rechazada (no es ADMIN).", destino);
+            if (!esPersonal(accessor.getUser())) {
+                log.warn("Suscripción a {} rechazada (no es personal del club).", destino);
                 throw new AccessDeniedException("No tienes permiso para suscribirte a este canal.");
             }
         } else if (comando == StompCommand.SEND && destino != null && destino.startsWith("/topic")) {
@@ -67,8 +66,8 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         return message;
     }
 
-    private static boolean esAdmin(Principal usuario) {
+    private static boolean esPersonal(Principal usuario) {
         return usuario instanceof Authentication auth
-                && auth.getAuthorities().stream().anyMatch(a -> ROL_ADMIN.equals(a.getAuthority()));
+                && AutenticacionUtils.esPersonal(auth);
     }
 }

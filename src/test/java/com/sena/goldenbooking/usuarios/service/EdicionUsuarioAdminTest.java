@@ -20,6 +20,7 @@ import com.sena.goldenbooking.auth.service.RefreshTokenService;
 import com.sena.goldenbooking.auth.service.TokenService;
 import com.sena.goldenbooking.compartido.email.EmailService;
 import com.sena.goldenbooking.compartido.exception.ConflictoDeNegocioException;
+import com.sena.goldenbooking.compartido.exception.RecursoNoEncontradoException;
 import com.sena.goldenbooking.compartido.exception.SolicitudInvalidaException;
 import com.sena.goldenbooking.reservas.service.ReservasPorDocumentoService;
 import com.sena.goldenbooking.usuarios.dto.UsuarioDto;
@@ -70,6 +71,17 @@ class EdicionUsuarioAdminTest {
         d.setTipo("CC");
         d.setNumeroD(numero);
         return d;
+    }
+
+    @Test
+    void recepcionEncuentraClientesPeroNoCuentasDelPersonal() {
+        when(userRepo.findByDocNum("100000")).thenReturn(Optional.of(usuario));
+        assertEquals("u1", service.obtenerClientePorDocNum("100000").getId());
+
+        for (Rol rol : List.of(Rol.ROL_ADMIN, Rol.ROL_RECEPCION)) {
+            auth.setRls(List.of(rol));
+            assertThrows(RecursoNoEncontradoException.class, () -> service.obtenerClientePorDocNum("100000"));
+        }
     }
 
     @Test

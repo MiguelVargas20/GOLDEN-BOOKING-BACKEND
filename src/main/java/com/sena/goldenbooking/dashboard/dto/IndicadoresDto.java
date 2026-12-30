@@ -13,7 +13,14 @@ public record IndicadoresDto(
         @Schema(description = "Habitaciones ocupadas hoy por una reserva confirmada.") long habitacionesOcupadas,
         @Schema(description = "Habitaciones reservadas hoy con la reserva aún pendiente.") long habitacionesReservadasPendientes,
         @Schema(description = "Habitaciones en mantenimiento.") long habitacionesMantenimiento,
-        @Schema(description = "Ingresos del mes en curso (reservas confirmadas y finalizadas que se usan este mes).") double ingresosMes,
-        @Schema(description = "Ingresos del mes anterior, para comparar.") double ingresosMesAnterior,
+        @Schema(description = "Ingresos del mes en curso (reservas confirmadas y finalizadas que se usan este mes). Nulo para RECEPCION.") Double ingresosMes,
+        @Schema(description = "Ingresos del mes anterior, para comparar. Nulo para RECEPCION.") Double ingresosMesAnterior,
         @Schema(description = "Mensajes de contacto sin leer.") long mensajesNoLeidos) {
+
+    /** Los mismos indicadores sin las finanzas del club. */
+    public IndicadoresDto sinIngresos() {
+        return new IndicadoresDto(pendientesDeporte, pendientesHotel, reservasDeporteHoy, checkInsHoy, checkOutsHoy,
+                habitacionesTotal, habitacionesOcupadas, habitacionesReservadasPendientes, habitacionesMantenimiento,
+                null, null, mensajesNoLeidos);
+    }
 }

@@ -56,7 +56,7 @@ public class ReservaHotelController {
 
     @Operation(summary = "Solicitar una reserva",
             description = "Queda PENDIENTE hasta que el admin la apruebe. Si reserva un CLIENTE se usa su documento; "
-                    + "un ADMIN puede reservar a nombre de un cliente registrado (ej. recepción) y, con "
+                    + "el personal puede reservar a nombre de un cliente registrado (ej. recepción) y, con "
                     + "?confirmar=true, dejarla CONFIRMADA de una vez.")
     @ApiResponses({
         @ApiResponse(responseCode = "201", description = "Reserva creada en estado PENDIENTE"),
@@ -67,18 +67,22 @@ public class ReservaHotelController {
     @PostMapping
     public ResponseEntity<ReservaHotelDto> crear(
             @Valid @RequestBody ReservaHotelDto dto,
-            @Parameter(description = "Solo ADMIN: registrar la reserva ya CONFIRMADA (huésped presente en recepción). "
+            @Parameter(description = "Solo ADMIN o RECEPCION: registrar la reserva ya CONFIRMADA (huésped presente en recepción). "
                     + "Para un CLIENTE se ignora.")
             @RequestParam(defaultValue = "false") boolean confirmar,
             Authentication authentication) {
-        if (!AutenticacionUtils.esAdmin(authentication)) {
+        if (!AutenticacionUtils.esPersonal(authentication)) {
             dto.setDocUsuario(documentoDe(authentication));
             return ResponseEntity.status(HttpStatus.CREATED).body(service.crear(dto));
+        }
+        // Quien aprueba no se aprueba lo suyo: recepción solo registra a nombre de clientes
+        if (!AutenticacionUtils.esAdmin(authentication) && documentoDe(authentication).equals(dto.getDocUsuario())) {
+            throw new AccesoDenegadoException("Recepción registra reservas para los clientes, no a su propio nombre.");
         }
         return ResponseEntity.status(HttpStatus.CREATED).body(service.crear(dto, true, confirmar));
     }
 
-    @Operation(summary = "Listar todas las reservas (ADMIN)",
+    @Operation(summary = "Listar todas las reservas (ADMIN o RECEPCION)",
             description = "Paginado y filtrable por estado. Incluye nombre y correo del cliente.")
     @GetMapping
     public ResponseEntity<Map<String, Object>> listar(
@@ -86,7 +90,7 @@ public class ReservaHotelController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             Authentication authentication) {
-        exigirAdmin(authentication, "listar todas las reservas");
+        exigirPersonal(authentication, "listar todas las reservas");
         var pagina = service.listarAdmin(estado, Paginacion.de(page, size));
         return ResponseEntity.ok(Map.of(
             "contenido",      pagina.getContent(),
@@ -96,11 +100,11 @@ public class ReservaHotelController {
         ));
     }
 
-    @Operation(summary = "Resumen por estado (ADMIN)",
+    @Operation(summary = "Resumen por estado (ADMIN o RECEPCION)",
             description = "Cantidad de reservas PENDIENTE, CONFIRMADA, CANCELADA y FINALIZADA para los indicadores del panel.")
     @GetMapping("/resumen")
     public ResponseEntity<Map<EstadoReserva, Long>> resumen(Authentication authentication) {
-        exigirAdmin(authentication, "ver el resumen de reservas");
+        exigirPersonal(authentication, "ver el resumen de reservas");
         return ResponseEntity.ok(service.resumenPorEstado());
     }
 
@@ -113,13 +117,13 @@ public class ReservaHotelController {
     @Operation(summary = "Obtener una reserva", description = "Solo el titular o un ADMIN.")
     @GetMapping("/{id}")
     public ResponseEntity<ReservaHotelDto> obtenerPorId(@PathVariable String id, Authentication authentication) {
-        return ResponseEntity.ok(service.obtenerPorId(id, documentoDe(authentication), AutenticacionUtils.esAdmin(authentication)));
+        return ResponseEntity.ok(service.obtenerPorId(id, documentoDe(authentication), AutenticacionUtils.esPersonal(authentication)));
     }
 
     @Operation(summary = "Reservas de hotel de una reserva padre", description = "Un CLIENTE solo ve las suyas.")
     @GetMapping("/reserva/{idReserva}")
     public ResponseEntity<List<ReservaHotelDto>> obtenerPorReserva(@PathVariable String idReserva, Authentication authentication) {
-        return ResponseEntity.ok(service.obtenerPorReserva(idReserva, documentoDe(authentication), AutenticacionUtils.esAdmin(authentication)));
+        return ResponseEntity.ok(service.obtenerPorReserva(idReserva, documentoDe(authentication), AutenticacionUtils.esPersonal(authentication)));
     }
 
     @Operation(summary = "Fechas ocupadas de una habitación",
@@ -135,10 +139,10 @@ public class ReservaHotelController {
     public ResponseEntity<ReservaHotelDto> actualizar(@PathVariable String id,
                                                       @Valid @RequestBody ReservaHotelDto dto,
                                                       Authentication authentication) {
-        return ResponseEntity.ok(service.actualizar(id, dto, documentoDe(authentication), AutenticacionUtils.esAdmin(authentication)));
+        return ResponseEntity.ok(service.actualizar(id, dto, documentoDe(authentication), AutenticacionUtils.esPersonal(authentication)));
     }
 
-    @Operation(summary = "Aprobar reserva (ADMIN)",
+    @Operation(summary = "Aprobar reserva (ADMIN o RECEPCION)",
             description = "PENDIENTE → CONFIRMADA. Se envía al cliente un correo de confirmación con archivo de calendario.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Reserva confirmada"),
@@ -146,7 +150,7 @@ public class ReservaHotelController {
     })
     @PatchMapping("/{id}/confirmar")
     public ResponseEntity<ReservaHotelDto> confirmar(@PathVariable String id, Authentication authentication) {
-        exigirAdmin(authentication, "confirmar reservas");
+        exigirPersonal(authentication, "confirmar reservas");
         return ResponseEntity.ok(service.confirmar(id));
     }
 
@@ -155,7 +159,7 @@ public class ReservaHotelController {
                     + "ADMIN: cualquiera, con motivo obligatorio que se envía al cliente por correo.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Reserva cancelada"),
-        @ApiResponse(responseCode = "400", description = "Falta el motivo (ADMIN)"),
+        @ApiResponse(responseCode = "400", description = "Falta el motivo (ADMIN o RECEPCION)"),
         @ApiResponse(responseCode = "409", description = "Ya cancelada/finalizada o menos de 24 h (CLIENTE)")
     })
     @PatchMapping("/{id}/cancelar")
@@ -164,7 +168,7 @@ public class ReservaHotelController {
                                                     Authentication authentication) {
         String motivo = cancelacion != null ? cancelacion.getMotivo() : null;
         return ResponseEntity.ok(service.cancelar(id, documentoDe(authentication),
-                AutenticacionUtils.esAdmin(authentication), motivo));
+                AutenticacionUtils.esPersonal(authentication), motivo));
     }
 
     @Operation(summary = "Reprogramar (cambiar la fecha sin cancelar)",
@@ -182,7 +186,7 @@ public class ReservaHotelController {
                                                       @Valid @RequestBody ReprogramacionDto fechas,
                                                       Authentication authentication) {
         return ResponseEntity.ok(service.reprogramar(id, fechas.getInicio(), fechas.getFin(),
-                documentoDe(authentication), AutenticacionUtils.esAdmin(authentication)));
+                documentoDe(authentication), AutenticacionUtils.esPersonal(authentication)));
     }
 
     @Operation(summary = "Actualizar los acompañantes de la reserva",
@@ -192,7 +196,7 @@ public class ReservaHotelController {
     public ResponseEntity<ReservaHotelDto> actualizarMiembros(@PathVariable String id, @Valid @RequestBody MiembrosDto cuerpo,
                                                           Authentication authentication) {
         return ResponseEntity.ok(service.actualizarMiembros(id, cuerpo.getMiembros(),
-                documentoDe(authentication), AutenticacionUtils.esAdmin(authentication)));
+                documentoDe(authentication), AutenticacionUtils.esPersonal(authentication)));
     }
 
     // ── Utilidades ─────────────────────────────────────────────────────────
@@ -201,9 +205,9 @@ public class ReservaHotelController {
         return usuarioService.obtenerDocumentoPorUsername(authentication.getName());
     }
 
-    private void exigirAdmin(Authentication authentication, String accion) {
-        if (!AutenticacionUtils.esAdmin(authentication)) {
-            throw new AccesoDenegadoException("Solo un administrador puede " + accion + ".");
+    private void exigirPersonal(Authentication authentication, String accion) {
+        if (!AutenticacionUtils.esPersonal(authentication)) {
+            throw new AccesoDenegadoException("Solo el personal del club puede " + accion + ".");
         }
     }
 }

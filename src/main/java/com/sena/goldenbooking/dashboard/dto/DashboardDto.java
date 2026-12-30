@@ -21,4 +21,9 @@ public record DashboardDto(
         @Schema(description = "Estado de cada habitación hoy.") List<HabitacionHoyDto> habitaciones,
         @Schema(description = "Reservas recibidas por día en el periodo.") List<PuntoTendenciaDto> tendencia,
         @Schema(description = "Espacios deportivos más reservados en el periodo.") List<EspacioPopularDto> espaciosTop) {
+
+    public DashboardDto sinIngresos() {
+        return new DashboardDto(fecha, generadoEn, periodoDias, indicadores.sinIngresos(), agendaHoy, pendientes,
+                habitaciones, tendencia, espaciosTop);
+    }
 }

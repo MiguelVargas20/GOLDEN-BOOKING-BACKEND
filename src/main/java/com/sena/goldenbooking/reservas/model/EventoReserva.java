@@ -26,7 +26,7 @@ public class EventoReserva {
     @Schema(description = "Usuario que hizo el cambio (\"sistema\" si fue automático).", example = "admin")
     private String usuario;
 
-    @Schema(description = "CLIENTE, ADMINISTRADOR o SISTEMA.", example = "ADMINISTRADOR")
+    @Schema(description = "CLIENTE, RECEPCION, ADMINISTRADOR o SISTEMA.", example = "ADMINISTRADOR")
     private String rol;
 
     @Schema(description = "Información adicional: motivo, fechas anteriores, calificación...")

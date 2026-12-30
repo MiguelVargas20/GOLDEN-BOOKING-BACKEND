@@ -27,6 +27,9 @@ public interface UsuarioService {
      */
     UsuarioDto obtenerPorDocNum(String docnum);
 
+    /** Como obtenerPorDocNum, pero solo si es cliente: lo usa recepción. */
+    UsuarioDto obtenerClientePorDocNum(String docnum);
+
     /** * Actualiza datos de perfil (nombre, dirección, etc.). No toca credenciales.
      */
     /**

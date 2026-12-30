@@ -24,4 +24,10 @@ public final class AutenticacionUtils {
         return authentication.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("ROL_ADMIN"));
     }
+
+    /** Personal del club: administrador o recepción. Gestiona las reservas de cualquier cliente. */
+    public static boolean esPersonal(Authentication authentication) {
+        return esAdmin(authentication) || authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROL_RECEPCION"));
+    }
 }

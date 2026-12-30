@@ -10,6 +10,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import com.sena.goldenbooking.compartido.config.ZonaHoraria;
 import com.sena.goldenbooking.reservas.model.AccionReserva;
 import com.sena.goldenbooking.reservas.model.EventoReserva;
+import com.sena.goldenbooking.security.AutenticacionUtils;
 
 /**
  * Arma los eventos del historial de una reserva. Quién hizo el cambio se toma
@@ -30,14 +31,18 @@ public final class HistorialReserva {
         if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
             return delSistema(accion, detalle);
         }
-        boolean esAdmin = auth.getAuthorities().stream().anyMatch(a -> "ROL_ADMIN".equals(a.getAuthority()));
         return EventoReserva.builder()
                 .accion(accion)
                 .fecha(ZonaHoraria.ahora())
                 .usuario(auth.getName())
-                .rol(esAdmin ? "ADMINISTRADOR" : "CLIENTE")
+                .rol(rolDe(auth))
                 .detalle(detalle)
                 .build();
+    }
+
+    private static String rolDe(Authentication auth) {
+        if (AutenticacionUtils.esAdmin(auth)) return "ADMINISTRADOR";
+        return AutenticacionUtils.esPersonal(auth) ? "RECEPCION" : "CLIENTE";
     }
 
     /** Evento automático (cierre de reservas, vencimientos). */

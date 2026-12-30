@@ -146,11 +146,11 @@ public class EventoService {
     /** Notificación "Nuevo evento" para todos los clientes activos. Si falla, el evento igual queda publicado. */
     private void avisarClientes(Evento e) {
         try {
-            Set<String> admins = authRepo.findAll().stream()
-                    .filter(a -> a.getRls() != null && a.getRls().contains(Rol.ROL_ADMIN))
+            Set<String> personal = authRepo.findAll().stream()
+                    .filter(a -> a.getRls() != null && a.getRls().stream().anyMatch(Rol::esPersonal))
                     .map(UsuarioAuth::getId).collect(Collectors.toSet());
             List<String> documentos = usuarioRepo.findAll().stream()
-                    .filter(u -> !admins.contains(u.getId()) && u.getEstado() != EstadoUsuario.INACTIVO && u.getDocId() != null)
+                    .filter(u -> !personal.contains(u.getId()) && u.getEstado() != EstadoUsuario.INACTIVO && u.getDocId() != null)
                     .map(u -> u.getDocId().getNumeroD())
                     .toList();
             String mensaje = e.getTitulo() + " · " + e.getFechaInicio().format(FECHA) + " · " + e.getLugar();

@@ -66,10 +66,12 @@ public class UsuarioController {
         return ResponseEntity.ok(usuarioService.obtenerPorId(id));
     }
 
-    // GET /api/usuarios/doc/{docNum}
+    // GET /api/usuarios/doc/{docNum} — recepción solo encuentra clientes, no cuentas del personal
     @GetMapping("/doc/{docNum}")
-    public ResponseEntity<UsuarioDto> obtenerPorDoc(@PathVariable String docNum) {
-        return ResponseEntity.ok(usuarioService.obtenerPorDocNum(docNum));
+    public ResponseEntity<UsuarioDto> obtenerPorDoc(@PathVariable String docNum, Authentication authentication) {
+        return ResponseEntity.ok(AutenticacionUtils.esAdmin(authentication)
+                ? usuarioService.obtenerPorDocNum(docNum)
+                : usuarioService.obtenerClientePorDocNum(docNum));
     }
 
     // PUT /api/usuarios/{id}
@@ -87,7 +89,7 @@ public class UsuarioController {
     }
 
     // GET /api/usuarios/perfil/{id} — el usuario obtiene su propio perfil
-    // Un ADMIN puede consultar el perfil de cualquiera; un CLIENTE solo el suyo (fix IDOR).
+    // Un ADMIN puede consultar el perfil de cualquiera; los demás solo el suyo (fix IDOR).
     @GetMapping("/perfil/{id}")
     public ResponseEntity<UsuarioDto> obtenerPerfil(@PathVariable String id, Authentication authentication) {
         validarPropioPerfil(id, authentication);
@@ -95,7 +97,7 @@ public class UsuarioController {
     }
 
     // PATCH /api/usuarios/perfil/{id} — el usuario actualiza su propio perfil
-    // Un ADMIN puede editar el perfil de cualquiera; un CLIENTE solo el suyo (fix IDOR).
+    // Un ADMIN puede editar el perfil de cualquiera; los demás solo el suyo (fix IDOR).
     @PatchMapping("/perfil/{id}")
     public ResponseEntity<UsuarioDto> actualizarPerfil(
             @PathVariable String id,
@@ -105,7 +107,7 @@ public class UsuarioController {
         return ResponseEntity.ok(usuarioService.actualizarPerfil(id, campos));
     }
 
-    // Un ADMIN puede operar sobre el perfil de cualquiera. Un CLIENTE solo
+    // Un ADMIN puede operar sobre el perfil de cualquiera. Los demás roles solo
     // sobre el suyo: se compara el {id} de la URL contra el ID resuelto desde
     // el JWT, en vez de confiar en lo que venga en la ruta.
     private void validarPropioPerfil(String id, Authentication authentication) {

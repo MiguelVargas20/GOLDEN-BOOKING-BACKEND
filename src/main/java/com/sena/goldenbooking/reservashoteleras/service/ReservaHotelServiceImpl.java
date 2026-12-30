@@ -276,7 +276,7 @@ public class ReservaHotelServiceImpl implements ReservaHotelService {
     }
 
     @Override
-    public ReservaHotelDto obtenerPorId(String id, String docUsuarioSolicitante, boolean esAdmin) {
+    public ReservaHotelDto obtenerPorId(String id, String docUsuarioSolicitante, boolean esPersonal) {
         ReservaHotel rh = reservaHotelRepo.findById(id)
                 .orElseThrow(() -> {
                     log.warn("Consulta fallida: Reserva hotel {} no encontrada.", id);
@@ -284,7 +284,7 @@ public class ReservaHotelServiceImpl implements ReservaHotelService {
                 });
 
         // Solo el dueño de la reserva o un ADMIN pueden consultarla (fix IDOR)
-        if (!esAdmin && !rh.getDocUsuario().equals(docUsuarioSolicitante)) {
+        if (!esPersonal && !rh.getDocUsuario().equals(docUsuarioSolicitante)) {
             log.warn("Intento de consulta no autorizado. Usuario {} intentó ver la reserva {} del usuario {}.",
                     docUsuarioSolicitante, id, rh.getDocUsuario());
             throw new AccesoDenegadoException("No tienes permiso para ver esta reserva.");
@@ -294,13 +294,13 @@ public class ReservaHotelServiceImpl implements ReservaHotelService {
     }
 
     @Override
-    public List<ReservaHotelDto> obtenerPorReserva(String idReserva, String docUsuarioSolicitante, boolean esAdmin) {
+    public List<ReservaHotelDto> obtenerPorReserva(String idReserva, String docUsuarioSolicitante, boolean esPersonal) {
         List<ReservaHotel> resultado = reservaHotelRepo.findByIdReserva(idReserva);
 
         // fix IDOR: un CLIENTE solo debe ver los resultados que le pertenecen a él.
         // Si no es admin, filtramos cualquier registro que no sea suyo en vez de
         // devolver la lista completa tal cual venía de Mongo.
-        if (!esAdmin) {
+        if (!esPersonal) {
             resultado = resultado.stream()
                     .filter(rh -> rh.getDocUsuario() != null && rh.getDocUsuario().equals(docUsuarioSolicitante))
                     .toList();
@@ -310,13 +310,13 @@ public class ReservaHotelServiceImpl implements ReservaHotelService {
     }
 
     @Override
-public ReservaHotelDto actualizar(String id, ReservaHotelDto dto, String docUsuarioSolicitante, boolean esAdmin) {
+public ReservaHotelDto actualizar(String id, ReservaHotelDto dto, String docUsuarioSolicitante, boolean esPersonal) {
     log.info("Actualizando reserva hotel ID: {}", id);
     ReservaHotel rh = reservaHotelRepo.findById(id)
             .orElseThrow(() -> new ReservaNoEncontradaException("No encontrada."));
 
     // Validación de permisos IDOR (misma lógica que en cancelar)
-    if (!esAdmin && !rh.getDocUsuario().equals(docUsuarioSolicitante)) {
+    if (!esPersonal && !rh.getDocUsuario().equals(docUsuarioSolicitante)) {
         log.warn("Intento de actualización no autorizado por el usuario {}", docUsuarioSolicitante);
         throw new AccesoDenegadoException("No tienes permiso para modificar esta reserva.");
     }
@@ -345,25 +345,25 @@ public ReservaHotelDto actualizar(String id, ReservaHotelDto dto, String docUsua
     }
 
     @Override
-    public ReservaHotelDto cancelar(String id, String docUsuarioSolicitante, boolean esAdmin, String motivo) {
+    public ReservaHotelDto cancelar(String id, String docUsuarioSolicitante, boolean esPersonal, String motivo) {
         ReservaHotel rh = reservaHotelRepo.findById(id)
                 .orElseThrow(() -> new ReservaNoEncontradaException("La reserva no existe."));
 
         // Solo el dueño de la reserva o un ADMIN pueden cancelarla (IDOR)
-        if (!esAdmin && !rh.getDocUsuario().equals(docUsuarioSolicitante)) {
+        if (!esPersonal && !rh.getDocUsuario().equals(docUsuarioSolicitante)) {
             log.warn("Usuario {} intentó cancelar la reserva {} de otro usuario.", docUsuarioSolicitante, id);
             throw new AccesoDenegadoException("No tienes permiso para cancelar esta reserva.");
         }
         ReglasEstadoReserva.validarCancelable(rh.getEstado());
-        String motivoLimpio = ReglasEstadoReserva.validarMotivo(motivo, esAdmin);
+        String motivoLimpio = ReglasEstadoReserva.validarMotivo(motivo, esPersonal);
 
-        if (!esAdmin && rh.getFechaCheckIn().isBefore(ZonaHoraria.ahora().plusHours(24))) {
+        if (!esPersonal && rh.getFechaCheckIn().isBefore(ZonaHoraria.ahora().plusHours(24))) {
             throw new ConflictoDeNegocioException("No se puede cancelar con menos de 24 horas de anticipación.");
         }
 
         rh.setEstado(EstadoReserva.CANCELADA);
         rh.setFechaCancelacion(ZonaHoraria.ahora());
-        rh.setCanceladaPor(esAdmin ? CanceladaPor.ADMINISTRADOR : CanceladaPor.CLIENTE);
+        rh.setCanceladaPor(esPersonal ? CanceladaPor.ADMINISTRADOR : CanceladaPor.CLIENTE);
         rh.setMotivoCancelacion(motivoLimpio);
         rh.setHistorial(HistorialReserva.agregar(rh.getHistorial(), HistorialReserva.evento(AccionReserva.CANCELADA, motivoLimpio)));
         ReservaHotel guardada = reservaHotelRepo.save(rh);
@@ -372,7 +372,7 @@ public ReservaHotelDto actualizar(String id, ReservaHotelDto dto, String docUsua
         // Al quedar CANCELADA deja de contar en findByIdHabitacionAndEstadoNot:
         // esas fechas quedan libres automáticamente.
         enviarCorreo(guardada, Correo.CANCELADA, motivoLimpio);
-        if (esAdmin) {
+        if (esPersonal) {
             notificaciones.notificar(guardada.getDocUsuario(), TipoNotificacion.RESERVA_CANCELADA, TipoReserva.HOTEL, id,
                     "Reserva cancelada", "La administración canceló tu reserva de la habitación " + numeroHabitacion(guardada)
                             + " (check-in " + PlantillasCorreoReserva.fecha(guardada.getFechaCheckIn()) + "). Motivo: " + motivoLimpio);
@@ -386,18 +386,18 @@ public ReservaHotelDto actualizar(String id, ReservaHotelDto dto, String docUsua
 
     @Override
     public ReservaHotelDto reprogramar(String id, LocalDateTime nuevoCheckIn, LocalDateTime nuevoCheckOut,
-                                       String docUsuarioSolicitante, boolean esAdmin) {
+                                       String docUsuarioSolicitante, boolean esPersonal) {
         if (nuevoCheckIn == null || nuevoCheckOut == null) {
             throw new SolicitudInvalidaException("Indica las nuevas fechas de check-in y check-out.");
         }
         ReservaHotel rh = reservaHotelRepo.findById(id)
                 .orElseThrow(() -> new ReservaNoEncontradaException("La reserva no existe."));
-        if (!esAdmin && !rh.getDocUsuario().equals(docUsuarioSolicitante)) {
+        if (!esPersonal && !rh.getDocUsuario().equals(docUsuarioSolicitante)) {
             log.warn("Usuario {} intentó reprogramar la reserva {} de otro usuario.", docUsuarioSolicitante, id);
             throw new AccesoDenegadoException("No tienes permiso para reprogramar esta reserva.");
         }
         ReglasEstadoReserva.validarReprogramable(rh.getEstado());
-        if (!esAdmin && rh.getFechaCheckIn().isBefore(ZonaHoraria.ahora().plusHours(24))) {
+        if (!esPersonal && rh.getFechaCheckIn().isBefore(ZonaHoraria.ahora().plusHours(24))) {
             throw new ConflictoDeNegocioException("No se puede reprogramar con menos de 24 horas de anticipación.");
         }
 
@@ -419,7 +419,7 @@ public ReservaHotelDto actualizar(String id, ReservaHotelDto dto, String docUsua
         if (habitacion.getEstado() == EstadoHabitacion.MANTENIMIENTO) {
             throw new ConflictoDeNegocioException("Esta habitación está en mantenimiento.");
         }
-        if (!esAdmin) beneficioDe(rh.getDocUsuario()).validarAnticipacion(checkIn.toLocalDate());
+        if (!esPersonal) beneficioDe(rh.getDocUsuario()).validarAnticipacion(checkIn.toLocalDate());
         double precioTotal = BeneficioVigente.aplicar(noches * habitacion.getPrecNoche(), rh.getDescuento());
         String anterior = PlantillasCorreoReserva.fecha(rh.getFechaCheckIn()) + " → "
                 + PlantillasCorreoReserva.fecha(rh.getFechaCheckOut());
@@ -439,7 +439,7 @@ public ReservaHotelDto actualizar(String id, ReservaHotelDto dto, String docUsua
             }
 
             // Si el cliente cambia una reserva ya aprobada, la administración debe aprobar las nuevas fechas
-            vuelveAPendiente = !esAdmin && rh.getEstado() == EstadoReserva.CONFIRMADA;
+            vuelveAPendiente = !esPersonal && rh.getEstado() == EstadoReserva.CONFIRMADA;
             rh.setFechaCheckIn(checkIn);
             rh.setFechaCheckOut(checkOut);
             rh.setNoches((int) noches);
@@ -460,7 +460,7 @@ public ReservaHotelDto actualizar(String id, ReservaHotelDto dto, String docUsua
         sincronizarPadre(guardada.getIdReserva(), guardada.getEstado(), checkIn, checkOut, precioTotal);
 
         enviarCorreo(guardada, Correo.REPROGRAMADA, null);
-        if (esAdmin) {
+        if (esPersonal) {
             notificaciones.notificar(guardada.getDocUsuario(), TipoNotificacion.RESERVA_REPROGRAMADA, TipoReserva.HOTEL, id,
                     "Reserva reprogramada", "La administración cambió tu reserva de la habitación " + numeroHabitacion(guardada)
                             + ": check-in " + PlantillasCorreoReserva.fecha(checkIn) + ", check-out "
@@ -474,10 +474,10 @@ public ReservaHotelDto actualizar(String id, ReservaHotelDto dto, String docUsua
     }
 
     @Override
-    public ReservaHotelDto actualizarMiembros(String id, List<MiembroReserva> miembros, String docUsuarioSolicitante, boolean esAdmin) {
+    public ReservaHotelDto actualizarMiembros(String id, List<MiembroReserva> miembros, String docUsuarioSolicitante, boolean esPersonal) {
         ReservaHotel rh = reservaHotelRepo.findById(id)
                 .orElseThrow(() -> new ReservaNoEncontradaException("La reserva no existe."));
-        if (!esAdmin && !rh.getDocUsuario().equals(docUsuarioSolicitante)) {
+        if (!esPersonal && !rh.getDocUsuario().equals(docUsuarioSolicitante)) {
             throw new AccesoDenegadoException("No tienes permiso para modificar esta reserva.");
         }
         ReglasEstadoReserva.validarReprogramable(rh.getEstado());
