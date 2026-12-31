@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -16,6 +17,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import com.sena.goldenbooking.auditoria.AccionAuditada;
+import com.sena.goldenbooking.auditoria.AuditoriaService;
 import com.sena.goldenbooking.auth.service.RefreshTokenService;
 import com.sena.goldenbooking.auth.service.TokenService;
 import com.sena.goldenbooking.compartido.email.EmailService;
@@ -39,6 +42,7 @@ class EdicionUsuarioAdminTest {
     private UsuarioRepository userRepo;
     private UsuarioAuthRepository authRepo;
     private ReservasPorDocumentoService reservasPorDocumento;
+    private final AuditoriaService auditoria = mock(AuditoriaService.class);
     private UsuarioServiceImpl service;
     private Usuario usuario;
     private UsuarioAuth auth;
@@ -49,7 +53,7 @@ class EdicionUsuarioAdminTest {
         authRepo = mock(UsuarioAuthRepository.class);
         reservasPorDocumento = mock(ReservasPorDocumentoService.class);
         service = new UsuarioServiceImpl(userRepo, authRepo, new UsuarioMapperImpl(), mock(PasswordEncoder.class),
-                mock(EmailService.class), mock(TokenService.class), mock(RefreshTokenService.class), reservasPorDocumento);
+                mock(EmailService.class), mock(TokenService.class), mock(RefreshTokenService.class), reservasPorDocumento, auditoria);
 
         Documento doc = new Documento();
         doc.setTipo("CC");
@@ -124,6 +128,26 @@ class EdicionUsuarioAdminTest {
                 () -> service.actualizarUsuario("u1", UsuarioDto.builder().roles(List.of(Rol.ROL_CLIENTE)).build(), "ana"));
         assertThrows(ConflictoDeNegocioException.class,
                 () -> service.actualizarUsuario("u1", UsuarioDto.builder().estado(EstadoUsuario.INACTIVO).build(), "ana"));
+    }
+
+    @Test
+    void quedaAnotadoCambiarElRolDesactivarYEliminar() {
+        service.actualizarUsuario("u1", UsuarioDto.builder().roles(List.of(Rol.ROL_RECEPCION)).build(), "admin");
+        verify(auditoria).registrar(AccionAuditada.ROLES_CAMBIADOS, "ana", "[ROL_CLIENTE] -> [ROL_RECEPCION]");
+
+        service.actualizarUsuario("u1", UsuarioDto.builder().estado(EstadoUsuario.INACTIVO).build(), "admin");
+        verify(auditoria).registrar(AccionAuditada.CUENTA_DESACTIVADA, "ana", null);
+
+        when(userRepo.existsById("u1")).thenReturn(true);
+        service.eliminarUsuario("u1");
+        verify(auditoria).registrar(AccionAuditada.CUENTA_ELIMINADA, "ana", null);
+    }
+
+    @Test
+    void guardarSinCambiarRolNiEstadoNoAnotaNada() {
+        service.actualizarUsuario("u1", UsuarioDto.builder().nombre("Ana María")
+                .roles(List.of(Rol.ROL_CLIENTE)).estado(EstadoUsuario.ACTIVO).build(), "admin");
+        verifyNoInteractions(auditoria);
     }
 
     @Test

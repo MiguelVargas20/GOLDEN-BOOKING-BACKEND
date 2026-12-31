@@ -47,6 +47,12 @@ api.tu-dominio.com {
 ./mvnw spring-boot:run
 ```
 
+## Pruebas
+```bash
+./mvnw test
+```
+No necesitan MongoDB. GitHub también las corre con cada push (`.github/workflows/pruebas.yml`).
+
 ## Endpoints principales
 La documentación completa (con ejemplos y "Probar") está en Swagger: `http://localhost:8080/swagger-ui.html` (corre el proyecto con `SWAGGER_ACTIVO=true`).
 
@@ -92,6 +98,13 @@ Mientras existen, sus reservas aparecen en el panel del administrador a nombre d
 Las reglas están en `SecurityConfig` y se comprueban por rol en `PermisosPorRolTest`. Los roles se leen de la base
 en cada petición, así que un cambio de rol vale de inmediato.
 
+## Seguridad
+- **Acceso a datos:** `AccesoADatosAjenosTest` recorre todos los endpoints y comprueba que un cliente no llegue a los datos de otro. Si agregas un endpoint, la prueba falla hasta que lo pongas en la lista que le corresponde.
+- **Registro de acciones delicadas:** la colección `auditoria` guarda quién cambió un rol, creó, desactivó o eliminó una cuenta, borró algo o cambió su contraseña, y los ingresos del personal. No tiene pantalla: ábrela en Atlas (Browse Collections) y ordena con `{ fecha: -1 }`. Cada registro se borra solo a los 180 días.
+- **Avisos por correo:** al cambiar la contraseña de una cuenta y cada vez que entra un administrador.
+- **Contraseñas:** se rechazan las fáciles de adivinar (`ReglasPassword`), aunque tengan mayúscula y número. Las que ya existen siguen sirviendo.
+- **Tokens:** en la base solo queda su huella SHA-256.
+
 ## Primer usuario administrador
 El registro público **siempre** crea clientes (por seguridad no acepta roles). Para el primer admin:
 
@@ -108,6 +121,7 @@ tiene sus capas: `controller`, `dto`, `model`, `repository`, `service` y `mapper
 ```
 com.sena.goldenbooking
 ├── GoldenbookingApplication
+├── auditoria/            Registro de acciones delicadas
 ├── auth/                 Login, refresh token, logout, verificación y recuperación de contraseña, rate limit
 ├── demo/                 Cuenta de demostración: creación, límites y limpieza
 ├── usuarios/             Registro, perfil y administración de usuarios

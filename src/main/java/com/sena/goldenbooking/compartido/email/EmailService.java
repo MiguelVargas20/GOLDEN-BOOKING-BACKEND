@@ -2,7 +2,9 @@ package com.sena.goldenbooking.compartido.email;
 
 import java.io.ByteArrayOutputStream;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Date;
+import java.util.Locale;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -24,6 +26,9 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Service
 public class EmailService {
+
+    private static final DateTimeFormatter FECHA =
+            DateTimeFormatter.ofPattern("d 'de' MMMM 'a las' h:mm a", Locale.forLanguageTag("es-CO"));
 
     private final JavaMailSender mailSender;
     // Si BREVO_API_KEY está configurada, los correos salen por la API HTTP de
@@ -120,6 +125,31 @@ public class EmailService {
                 """.formatted(urlRecuperacion);
 
         enviarCorreoHtml(destinatario, "Recupera tu contraseña - Golden Booking", html);
+    }
+
+    /** Si no lo hizo el dueño de la cuenta, se entera a tiempo para recuperarla. */
+    @Async
+    public void enviarAvisoPasswordCambiada(String destinatario, String usuario) {
+        enviarCorreoSimple(destinatario, "Tu contraseña cambió - Golden Booking", """
+                Hola, %s:
+
+                La contraseña de tu cuenta cambió el %s. Se cerraron las sesiones abiertas.
+
+                Si fuiste tú, no tienes que hacer nada.
+                Si no fuiste tú, recupera tu cuenta ahora: %s/forgot
+                """.formatted(usuario, FECHA.format(ZonaHoraria.ahora()), frontendUrl));
+    }
+
+    @Async
+    public void enviarAvisoIngresoAdmin(String destinatario, String usuario, String ip) {
+        enviarCorreoSimple(destinatario, "Nuevo ingreso de administrador - Golden Booking", """
+                Hola, %s:
+
+                Alguien entró con tu cuenta de administrador el %s, desde la dirección %s.
+
+                Si fuiste tú, no tienes que hacer nada.
+                Si no fuiste tú, cambia tu contraseña ahora: %s/forgot
+                """.formatted(usuario, FECHA.format(ZonaHoraria.ahora()), ip, frontendUrl));
     }
 
     /**

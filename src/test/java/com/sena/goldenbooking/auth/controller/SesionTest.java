@@ -27,6 +27,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.sena.goldenbooking.auth.dto.LoginDto;
 import com.sena.goldenbooking.auth.service.AuthService;
+import com.sena.goldenbooking.auth.service.AvisosSeguridadService;
 import com.sena.goldenbooking.auth.service.RateLimitService;
 import com.sena.goldenbooking.auth.service.RefreshTokenService;
 import com.sena.goldenbooking.auth.service.RefreshTokenService.RefreshTokenPair;
@@ -67,7 +68,8 @@ class SesionTest {
 
         auth = new AuthController(jwt, mock(AuthenticationManager.class), authRepo, usuarioRepo,
                 mock(PasswordEncoder.class), mock(AuthService.class), mock(TokenService.class), refresh,
-                mock(EmailService.class), mock(RateLimitService.class), mock(CuentaDemoService.class));
+                mock(EmailService.class), mock(RateLimitService.class), mock(CuentaDemoService.class),
+                mock(AvisosSeguridadService.class));
         ReflectionTestUtils.setField(auth, "cookieSameSite", "Strict");
     }
 

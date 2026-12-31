@@ -3,6 +3,7 @@ package com.sena.goldenbooking.usuarios.service;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
@@ -11,6 +12,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.sena.goldenbooking.auditoria.AccionAuditada;
+import com.sena.goldenbooking.auditoria.AuditoriaService;
 import com.sena.goldenbooking.auth.model.TipoToken;
 import com.sena.goldenbooking.auth.service.RefreshTokenService;
 import com.sena.goldenbooking.auth.service.TokenService;
@@ -49,12 +52,14 @@ public class UsuarioServiceImpl implements UsuarioService {
             + "Si ya tienes una cuenta, inicia sesión o recupera tu contraseña.";
 
     private final ReservasPorDocumentoService reservasPorDocumento;
+    private final AuditoriaService auditoria;
 
     public UsuarioServiceImpl(UsuarioRepository userRepo, UsuarioAuthRepository authRepo,
             UsuarioMapper userMapper, PasswordEncoder passwordEncoder,
             EmailService emailService, TokenService tokenService,
             RefreshTokenService refreshTokenService,
-            ReservasPorDocumentoService reservasPorDocumento) {
+            ReservasPorDocumentoService reservasPorDocumento,
+            AuditoriaService auditoria) {
         this.userRepo = userRepo;
         this.authRepo = authRepo;
         this.userMapper = userMapper;
@@ -63,6 +68,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         this.tokenService = tokenService;
         this.refreshTokenService = refreshTokenService;
         this.reservasPorDocumento = reservasPorDocumento;
+        this.auditoria = auditoria;
     }
 
     @Override
@@ -80,6 +86,8 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     private UsuarioRegistroDto crearCuenta(UsuarioRegistroDto dto, Rol rol, boolean verificada) {
         log.info("Iniciando registro de usuario: {} (rol {}, creada por admin: {})", dto.getUsername(), rol, verificada);
+
+        ReglasPassword.validar(dto.getPassword(), dto.getUsername(), dto.getEmail());
 
         // Validaciones previas.
         //
@@ -155,6 +163,7 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         if (verificada) {
             log.info("Usuario '{}' creado por un administrador con ID: {}", dto.getUsername(), perfilGuardado.getId());
+            auditoria.registrar(AccionAuditada.CUENTA_CREADA, dto.getUsername(), "Rol: " + rol);
             return dto;
         }
 
@@ -247,6 +256,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
         if (correoNuevo != null) dto.setEmail(correoNuevo);
 
+        EstadoUsuario estadoAnterior = usuario.getEstado();
         userMapper.actualizarUsuario(dto, usuario);
         Usuario guardado = userRepo.save(usuario);
 
@@ -257,8 +267,12 @@ public class UsuarioServiceImpl implements UsuarioService {
         // Roles (viven en UsuarioAuth). JwtFilter los lee de la BD en cada
         // petición, así que el cambio aplica de inmediato.
         if (dto.getRoles() != null && auth != null) {
+            List<Rol> rolesAnteriores = auth.getRls();
             auth.setRls(List.copyOf(new java.util.LinkedHashSet<>(dto.getRoles())));
             authRepo.save(auth);
+            if (rolesAnteriores == null || !Set.copyOf(rolesAnteriores).equals(Set.copyOf(auth.getRls()))) {
+                auditoria.registrar(AccionAuditada.ROLES_CAMBIADOS, auth.getUser(), rolesAnteriores + " -> " + auth.getRls());
+            }
             log.info("Roles del usuario ID {} actualizados a {}.", id, auth.getRls());
         }
 
@@ -268,6 +282,10 @@ public class UsuarioServiceImpl implements UsuarioService {
         if (guardado.getEstado() == EstadoUsuario.INACTIVO) {
             refreshTokenService.revocarTodosDelUsuario(id);
             log.info("Usuario ID {} desactivado: sesiones revocadas.", id);
+        }
+        if (guardado.getEstado() != estadoAnterior) {
+            auditoria.registrar(guardado.getEstado() == EstadoUsuario.INACTIVO
+                    ? AccionAuditada.CUENTA_DESACTIVADA : AccionAuditada.CUENTA_ACTIVADA, auth != null ? auth.getUser() : id, null);
         }
         log.info("Usuario con ID: {} actualizado correctamente.", id);
         return conRoles(userMapper.toDto(guardado), auth);
@@ -323,10 +341,12 @@ public class UsuarioServiceImpl implements UsuarioService {
             log.warn("Eliminación fallida: usuario con ID {} no encontrado.", id);
             throw new RecursoNoEncontradoException("ID no encontrado para eliminar.");
         }
+        String username = authRepo.findById(id).map(UsuarioAuth::getUser).orElse(id);
         userRepo.deleteById(id);
         if (authRepo.existsById(id)) {
             authRepo.deleteById(id);
         }
+        auditoria.registrar(AccionAuditada.CUENTA_ELIMINADA, username, null);
         // Cierra todas sus sesiones abiertas
         refreshTokenService.revocarTodosDelUsuario(id);
         log.info("Usuario con ID: {} eliminado correctamente de perfil y credenciales.", id);

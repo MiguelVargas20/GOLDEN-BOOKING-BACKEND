@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.sena.goldenbooking.auth.dto.LoginDto;
 import com.sena.goldenbooking.auth.model.TipoToken;
 import com.sena.goldenbooking.auth.service.AuthService;
+import com.sena.goldenbooking.auth.service.AvisosSeguridadService;
 import com.sena.goldenbooking.auth.service.RateLimitService;
 import com.sena.goldenbooking.auth.service.RefreshTokenService;
 import com.sena.goldenbooking.auth.service.RefreshTokenService.RefreshTokenPair;
@@ -37,6 +38,7 @@ import com.sena.goldenbooking.compartido.exception.RecursoNoEncontradoException;
 import com.sena.goldenbooking.compartido.exception.RefreshTokenInvalidoException;
 import com.sena.goldenbooking.compartido.exception.RespuestaError;
 import com.sena.goldenbooking.compartido.exception.SolicitudInvalidaException;
+import com.sena.goldenbooking.compartido.web.IpVisitante;
 import com.sena.goldenbooking.demo.CuentaDemoService;
 import com.sena.goldenbooking.security.JwtService;
 import com.sena.goldenbooking.usuarios.model.Documento;
@@ -45,6 +47,7 @@ import com.sena.goldenbooking.usuarios.model.Usuario;
 import com.sena.goldenbooking.usuarios.model.UsuarioAuth;
 import com.sena.goldenbooking.usuarios.repository.UsuarioAuthRepository;
 import com.sena.goldenbooking.usuarios.repository.UsuarioRepository;
+import com.sena.goldenbooking.usuarios.service.ReglasPassword;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -67,6 +70,7 @@ public class AuthController {
     private final TokenService tokenService;
     private final RateLimitService rateLimitService;    // ← NUEVO campo (Hallazgo 6)
     private final CuentaDemoService cuentaDemo;
+    private final AvisosSeguridadService avisos;
 
     private static final String COOKIE_REFRESH = "refreshToken";
 
@@ -98,10 +102,6 @@ public class AuthController {
     private static final String LIMITE_LOGIN_IP = "login-ip";
     private static final int MAX_RECUPERACIONES_IP = 15;
 
-    // Misma longitud mínima que exige el registro (UsuarioRegistroDto). Antes
-    // cambiar/restablecer aceptaba 6, así que se podía bajar a una más débil.
-    private static final int LONGITUD_MINIMA_PASSWORD = 8;
-
     public AuthController(
             JwtService jwtService,
             AuthenticationManager authManager,
@@ -111,7 +111,8 @@ public class AuthController {
             AuthService authService,                   // ← NUEVO parámetro
             TokenService tokenService,   
             RefreshTokenService refreshTokenService, EmailService emailService,
-            RateLimitService rateLimitService, CuentaDemoService cuentaDemo) {
+            RateLimitService rateLimitService, CuentaDemoService cuentaDemo,
+            AvisosSeguridadService avisos) {
         this.jwtService = jwtService;
         this.authManager = authManager;
         this.authRepo = authRepo;
@@ -123,6 +124,7 @@ public class AuthController {
         this.emailService = emailService;
         this.rateLimitService = rateLimitService;
         this.cuentaDemo = cuentaDemo;
+        this.avisos = avisos;
     }
 
     @PostMapping("/login")
@@ -165,6 +167,7 @@ public class AuthController {
         // Login exitoso: reseteamos el contador de intentos fallidos de la cuenta.
         // El de la IP no: si no, bastaría entrar a una cuenta propia para seguir probando otras.
         rateLimitService.limpiar(claveLimite);
+        avisos.ingreso(auth, perfil, IpVisitante.de(request));
 
         return ResponseEntity.ok(abrirSesion(auth, perfil, dto.isRecordarme(), response));
     }
@@ -314,10 +317,9 @@ public class AuthController {
             throw new SolicitudInvalidaException("Usuario o contraseña actual incorrectos.");
         }
 
-        if (nuevaPassword.length() < LONGITUD_MINIMA_PASSWORD) {
-            throw new SolicitudInvalidaException(
-                "La nueva contraseña debe tener mínimo " + LONGITUD_MINIMA_PASSWORD + " caracteres.");
-        }
+        Usuario perfil = usuarioRepo.findById(auth.getId())
+                .orElseThrow(() -> new RecursoNoEncontradoException("Perfil no encontrado"));
+        ReglasPassword.validar(nuevaPassword, auth.getUser(), perfil.getCorreo());
 
         rateLimitService.limpiar(claveLimite);
         auth.cambiarPassword(passwordEncoder.encode(nuevaPassword)); // también invalida los tokens ya emitidos
@@ -326,6 +328,7 @@ public class AuthController {
         // Cambió la contraseña: se cierran las sesiones abiertas en otros
         // dispositivos (si alguien tenía una sesión robada, deja de servirle).
         refreshTokenService.revocarTodosDelUsuario(auth.getId());
+        avisos.passwordCambiada(auth, perfil, "con la contraseña anterior");
 
         return ResponseEntity.ok(Map.of(
             "mensaje", "Contraseña actualizada correctamente"
@@ -417,11 +420,6 @@ public class AuthController {
         String token = body.get("token");
         String nuevaPassword = body.get("nuevaPassword");
 
-        if (nuevaPassword == null || nuevaPassword.length() < LONGITUD_MINIMA_PASSWORD) {
-            throw new SolicitudInvalidaException(
-                "La contraseña debe tener mínimo " + LONGITUD_MINIMA_PASSWORD + " caracteres.");
-        }
-
         String correo = tokenService.validarYObtenerCorreo(token, TipoToken.RECUPERACION_PASSWORD);
 
         Usuario usuario = usuarioRepo.findByCorreo(correo)
@@ -430,12 +428,15 @@ public class AuthController {
         UsuarioAuth auth = authRepo.findById(usuario.getId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Credenciales no encontradas"));
 
+        ReglasPassword.validar(nuevaPassword, auth.getUser(), correo); // el enlace sigue sirviendo para corregirla
+
         auth.cambiarPassword(passwordEncoder.encode(nuevaPassword)); // también invalida los tokens ya emitidos
         authRepo.save(auth);
         tokenService.invalidarToken(token);
 
         // Contraseña restablecida: se cierran todas las sesiones abiertas.
         refreshTokenService.revocarTodosDelUsuario(auth.getId());
+        avisos.passwordCambiada(auth, usuario, "con el enlace del correo");
 
         return ResponseEntity.ok(Map.of(
             "mensaje", "Contraseña restablecida correctamente. Ya puedes iniciar sesión."

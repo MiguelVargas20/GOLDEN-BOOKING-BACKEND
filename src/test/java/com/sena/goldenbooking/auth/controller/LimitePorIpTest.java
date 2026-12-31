@@ -24,6 +24,7 @@ import com.sena.goldenbooking.auth.dto.LoginDto;
 import com.sena.goldenbooking.auth.model.IntentoFallido;
 import com.sena.goldenbooking.auth.repository.IntentoFallidoRepository;
 import com.sena.goldenbooking.auth.service.AuthService;
+import com.sena.goldenbooking.auth.service.AvisosSeguridadService;
 import com.sena.goldenbooking.auth.service.RateLimitService;
 import com.sena.goldenbooking.auth.service.RefreshTokenService;
 import com.sena.goldenbooking.auth.service.TokenService;
@@ -64,7 +65,7 @@ class LimitePorIpTest {
         auth = new AuthController(mock(JwtService.class), authManager, mock(UsuarioAuthRepository.class),
                 mock(UsuarioRepository.class), mock(PasswordEncoder.class), mock(AuthService.class),
                 mock(TokenService.class), mock(RefreshTokenService.class), mock(EmailService.class),
-                limite, mock(CuentaDemoService.class));
+                limite, mock(CuentaDemoService.class), mock(AvisosSeguridadService.class));
         usuarios = new UsuarioController(usuarioService, limite);
     }
 

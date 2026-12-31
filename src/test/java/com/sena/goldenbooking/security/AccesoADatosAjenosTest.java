@@ -210,7 +210,7 @@ class AccesoADatosAjenosTest {
         when(calificacionRepo.findByDocUsuario(DOC_ANA)).thenReturn(List.of(opinion));
         when(calificacionRepo.findByCategoriaAndIdRecursoOrderByFechaDesc(any(), any(), any())).thenReturn(List.of(opinion));
 
-        clearInvocations(usuarioRepo, deporteRepo, hotelRepo, notificacionRepo, mensajeRepo, calificacionRepo);
+        clearInvocations(authRepo, usuarioRepo, deporteRepo, hotelRepo, notificacionRepo, mensajeRepo, calificacionRepo);
     }
 
     private void cliente(String usuario, String documento, String correo) {

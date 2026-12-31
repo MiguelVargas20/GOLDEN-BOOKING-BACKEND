@@ -49,7 +49,8 @@ class UsuarioServiceImplTest {
         when(encoder.encode(anyString())).thenReturn("hash");
         service = new UsuarioServiceImpl(userRepo, authRepo, mock(UsuarioMapper.class),
                 encoder, emailService, tokenService, mock(RefreshTokenService.class),
-                mock(com.sena.goldenbooking.reservas.service.ReservasPorDocumentoService.class));
+                mock(com.sena.goldenbooking.reservas.service.ReservasPorDocumentoService.class),
+                mock(com.sena.goldenbooking.auditoria.AuditoriaService.class));
 
         when(userRepo.save(any(Usuario.class))).thenAnswer(inv -> {
             Usuario u = inv.getArgument(0);
@@ -63,7 +64,7 @@ class UsuarioServiceImplTest {
         return UsuarioRegistroDto.builder()
                 .nombre("Ana").apellido("Paz")
                 .documento(new Documento("CC", "123"))
-                .email("ana@test.com").username("anapaz").password("12345678")
+                .email("ana@test.com").username("anapaz").password("LunaCampoRio7")
                 .direccion(new Direccion("10", "20", "Bogotá", "Colombia"))
                 .build();
     }
@@ -94,6 +95,15 @@ class UsuarioServiceImplTest {
         datos.setEstado(EstadoUsuario.INACTIVO);
         service.registrarUsuario(datos);
         verify(userRepo).save(org.mockito.ArgumentMatchers.argThat(u -> u.getEstado() == EstadoUsuario.ACTIVO));
+    }
+
+    @Test
+    void noAceptaUnaPasswordFacilDeAdivinar() {
+        UsuarioRegistroDto datos = dto();
+        datos.setPassword("Colombia123");
+        assertThrows(com.sena.goldenbooking.compartido.exception.SolicitudInvalidaException.class,
+                () -> service.registrarUsuario(datos));
+        verify(userRepo, never()).save(any(Usuario.class));
     }
 
     @Test

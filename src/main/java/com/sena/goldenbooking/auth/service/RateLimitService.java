@@ -3,13 +3,13 @@ package com.sena.goldenbooking.auth.service;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Date;
-import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
 
 import com.sena.goldenbooking.auth.model.IntentoFallido;
 import com.sena.goldenbooking.auth.repository.IntentoFallidoRepository;
 import com.sena.goldenbooking.compartido.exception.DemasiadosIntentosException;
+import com.sena.goldenbooking.compartido.web.IpVisitante;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -29,10 +29,8 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class RateLimitService {
 
-    // Vercel anota aquí la IP del visitante al reenviar /auth. Quien llame directo al
-    // backend puede inventarla: por eso también hay un tope por conexión (FACTOR_CONEXION).
-    private static final String CABECERA_IP_VERCEL = "X-Vercel-Forwarded-For";
-    private static final Pattern FORMATO_IP = Pattern.compile("[0-9a-fA-F:.]{3,45}");
+    // La IP del visitante la puede inventar quien llame directo al backend (ver
+    // IpVisitante): por eso también hay un tope por conexión.
     private static final int FACTOR_CONEXION = 10;
 
     private final IntentoFallidoRepository repo;
@@ -91,7 +89,7 @@ public class RateLimitService {
      * propio contador, y la conexión uno común diez veces mayor.
      */
     public void verificarIp(String accion, HttpServletRequest request, int maxIntentos) {
-        String visitante = ipVisitante(request);
+        String visitante = IpVisitante.de(request);
         verificarNoBloqueado(accion + ":" + visitante, maxIntentos);
         if (!visitante.equals(request.getRemoteAddr())) {
             verificarNoBloqueado(claveConexion(accion, request), maxIntentos * FACTOR_CONEXION);
@@ -100,7 +98,7 @@ public class RateLimitService {
 
     /** Suma un intento a los contadores que revisa verificarIp. */
     public void registrarIntentoIp(String accion, HttpServletRequest request, int ventanaMinutos) {
-        String visitante = ipVisitante(request);
+        String visitante = IpVisitante.de(request);
         registrarIntento(accion + ":" + visitante, ventanaMinutos);
         if (!visitante.equals(request.getRemoteAddr())) {
             registrarIntento(claveConexion(accion, request), ventanaMinutos);
@@ -109,11 +107,5 @@ public class RateLimitService {
 
     private static String claveConexion(String accion, HttpServletRequest request) {
         return accion + "-conexion:" + request.getRemoteAddr();
-    }
-
-    private static String ipVisitante(HttpServletRequest request) {
-        String cabecera = request.getHeader(CABECERA_IP_VERCEL);
-        String ip = cabecera == null ? "" : cabecera.split(",", 2)[0].trim();
-        return FORMATO_IP.matcher(ip).matches() ? ip : request.getRemoteAddr();
     }
 }
