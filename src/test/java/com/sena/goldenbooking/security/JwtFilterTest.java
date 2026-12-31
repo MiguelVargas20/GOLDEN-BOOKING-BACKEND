@@ -136,4 +136,10 @@ class JwtFilterTest {
         assertNull(SecurityContextHolder.getContext().getAuthentication());
         assertEquals(JwtFilter.MOTIVO_TOKEN_INVALIDO, req.getAttribute(JwtFilter.ATRIBUTO_MOTIVO));
     }
+
+    @Test
+    void elTokenDuraQuinceMinutos() {
+        var datos = jwtService.obtenerClaims(token);
+        assertEquals(15 * 60_000L, datos.getExpiration().getTime() - datos.getIssuedAt().getTime());
+    }
 }

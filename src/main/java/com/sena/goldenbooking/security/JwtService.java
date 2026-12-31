@@ -19,6 +19,11 @@ public class JwtService {
     @Value("${miclavesecreta}")
     private String CLAVE;
 
+    // Corto a propósito: si alguien roba el token, le sirve pocos minutos. La web lo
+    // renueva sola con el refresh token (POST /auth/refresh), sin pedir la contraseña.
+    @Value("${jwt.acceso.minutos:15}")
+    private int minutosExpiracion = 15;
+
     // Convierte el String en una Key válida para firmar con HS256
     private Key obtenerClave() {
         return Keys.hmacShaKeyFor(CLAVE.getBytes());
@@ -44,7 +49,7 @@ public class JwtService {
                 .claim("apellido", apellido)
                 .claim("id", id)                            // útil para consultas desde React
                 .setIssuedAt(new Date())
-                .setExpiration(new Date(System.currentTimeMillis() + 3600000)) // 1 hora
+                .setExpiration(new Date(System.currentTimeMillis() + minutosExpiracion * 60_000L))
                 .signWith(obtenerClave(), SignatureAlgorithm.HS256)
                 .compact();
     }
