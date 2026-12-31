@@ -11,19 +11,20 @@ class VisitanteTest {
 
     private static Visitante con(String ciudad, String pais, String agente) {
         MockHttpServletRequest peticion = new MockHttpServletRequest();
-        if (ciudad != null) peticion.addHeader("X-Vercel-IP-City", ciudad);
-        if (pais != null) peticion.addHeader("X-Vercel-IP-Country", pais);
+        if (ciudad != null) peticion.addParameter("ciudad", ciudad);
+        if (pais != null) peticion.addParameter("pais", pais);
         if (agente != null) peticion.addHeader("User-Agent", agente);
         return Visitante.de(peticion);
     }
 
     @Test
     void elLugarSeLeeEnEspanolYConTildes() {
-        assertThat(con("Bogot%C3%A1", "CO", null).lugar()).isEqualTo("Bogotá, Colombia");
-        assertThat(con("San%20Jos%C3%A9%20del%20Guaviare", "CO", null).lugar()).isEqualTo("San José del Guaviare, Colombia");
-        assertThat(con("New York", "US", null).lugar()).isEqualTo("New York, Estados Unidos");
+        assertThat(con("Bogot%C3%A1", "CO", null).lugar()).isEqualTo("Cerca de Bogotá, Colombia");
+        assertThat(con("Bogotá", "CO", null).lugar()).isEqualTo("Cerca de Bogotá, Colombia");
+        assertThat(con("San%20Jos%C3%A9%20del%20Guaviare", "CO", null).lugar()).isEqualTo("Cerca de San José del Guaviare, Colombia");
+        assertThat(con("New York", "US", null).lugar()).isEqualTo("Cerca de New York, Estados Unidos");
         assertThat(con(null, "CO", null).lugar()).isEqualTo("Colombia");
-        assertThat(con("Cali", null, null).lugar()).isEqualTo("Cali");
+        assertThat(con("Cali", null, null).lugar()).isEqualTo("Cerca de Cali");
     }
 
     @Test

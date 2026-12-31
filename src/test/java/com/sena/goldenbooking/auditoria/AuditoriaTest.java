@@ -83,7 +83,7 @@ class AuditoriaTest {
     private int pedir(String metodo, String ruta, String cuerpo) throws Exception {
         var peticion = MockMvcRequestBuilders.request(HttpMethod.valueOf(metodo), ruta)
                 .header("X-Vercel-Forwarded-For", "190.24.1.2")
-                .header("X-Vercel-IP-City", "Bogot%C3%A1").header("X-Vercel-IP-Country", "CO")
+                .param("ciudad", "Bogot%C3%A1").param("pais", "CO")
                 .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143.0 Safari/537.36");
         if (cuerpo == null) {
             peticion.header("Authorization", "Bearer " + jwt.generarToken("jefe", List.of(), "Jefe", "Paz", "j1"));
@@ -105,7 +105,7 @@ class AuditoriaTest {
 
         assertThat(anotado()).extracting("accion", "autor", "ip")
                 .containsExactly(AccionAuditada.INGRESO_PERSONAL, "jefe", "190.24.1.2");
-        verify(email).enviarAvisoIngresoAdmin(CORREO, "jefe", new Visitante("Bogotá, Colombia", "Chrome en Windows"));
+        verify(email).enviarAvisoIngresoAdmin(CORREO, "jefe", new Visitante("Cerca de Bogotá, Colombia", "Chrome en Windows"));
     }
 
     @Test
