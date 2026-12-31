@@ -22,6 +22,8 @@ Para producción configura estas variables de entorno:
 - `CORS_ALLOWED_ORIGINS` — orígenes del frontend separados por coma (ej: `https://golden-booking-frontend.vercel.app`). Se usa para CORS y para el WebSocket. Solo direcciones exactas: las que llevan `*` se ignoran, porque cualquiera podría crear en Vercel un sitio que coincida y robar sesiones. Para probar una vista previa, agrega su dirección completa.
 - `APP_FRONTEND_URL` — URL del frontend, para los enlaces de los correos (verificar cuenta, restablecer contraseña).
 - `COOKIE_SAME_SITE` — SameSite de la cookie del refresh token (por defecto `None`, necesario con front y back en dominios distintos). **Requiere que el backend se sirva por HTTPS.**
+- `JWT_REFRESH_DIAS` — días que la sesión sigue abierta sin usarla (por defecto `7`).
+- `JWT_SESION_MAX_DIAS` — duración máxima de una sesión desde el login, aunque se use a diario (por defecto `30`).
 - `APP_ZONA_HORARIA` — zona horaria del negocio (por defecto `America/Bogota`). El servidor puede correr en UTC; esta zona se usa para las reglas de cancelación, recordatorios y el `.ics`.
 - `APP_RESERVAS_CIERRE_MS` — cada cuánto corre el cierre automático de reservas (por defecto `1800000` = 30 min): finaliza las confirmadas que ya terminaron y vence las pendientes que nadie aprobó a tiempo (el cliente recibe un correo).
 - `DEMO_ACTIVA` — `false` apaga la cuenta de demostración (por defecto `true`).

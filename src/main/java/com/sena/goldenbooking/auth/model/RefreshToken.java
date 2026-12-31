@@ -44,6 +44,9 @@ public class RefreshToken {
 
     private Date creadoEn;
 
+    /** Cuándo se inició sesión (igual en toda la familia): marca el máximo que puede durar. */
+    private Date inicioSesion;
+
     private Date revocadoEn;
 
     @Indexed(expireAfterSeconds = 0) // Mongo TTL: borra el documento al llegar la fecha

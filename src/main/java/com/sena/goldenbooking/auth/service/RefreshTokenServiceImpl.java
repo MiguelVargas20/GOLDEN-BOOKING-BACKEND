@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
@@ -29,6 +30,11 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     @Value("${jwt.refresh.expiracion-dias:7}")
     private int diasExpiracion;
 
+    // Máximo de días de una sesión contando desde el login. Cada renovación da otros
+    // 'diasExpiracion', así que sin este tope una sesión (o un token robado) no terminaba nunca.
+    @Value("${jwt.refresh.maximo-dias:30}")
+    private int diasMaximos;
+
     public RefreshTokenServiceImpl(RefreshTokenRepository repo) {
         this.repo = repo;
     }
@@ -36,7 +42,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     @Override
     public RefreshTokenPair crearNuevoRefreshToken(String userId) {
         String familyId = UUID.randomUUID().toString();
-        return emitirNuevoToken(userId, familyId);
+        return emitirNuevoToken(userId, familyId, new Date());
     }
 
     @Override
@@ -60,12 +66,16 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
             throw new RefreshTokenInvalidoException("Refresh token expirado, vuelve a iniciar sesión");
         }
 
+        if (finDeSesion(inicioDe(actual)).before(new Date())) {
+            throw new RefreshTokenInvalidoException("Tu sesión llegó a su duración máxima, vuelve a iniciar sesión");
+        }
+
         // Rotación: se consume el actual y se emite uno nuevo de la misma familia
         actual.setRevocado(true);
         actual.setRevocadoEn(new Date());
         repo.save(actual);
 
-        return emitirNuevoToken(actual.getUserId(), actual.getFamilyId());
+        return emitirNuevoToken(actual.getUserId(), actual.getFamilyId(), inicioDe(actual));
     }
 
     @Override
@@ -100,9 +110,21 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
         repo.saveAll(familia);
     }
 
-    private RefreshTokenPair emitirNuevoToken(String userId, String familyId) {
+    /** Los tokens guardados antes de existir 'inicioSesion' cuentan desde que se crearon. */
+    private static Date inicioDe(RefreshToken token) {
+        if (token.getInicioSesion() != null) return token.getInicioSesion();
+        return token.getCreadoEn() != null ? token.getCreadoEn() : new Date();
+    }
+
+    private Date finDeSesion(Date inicio) {
+        return new Date(inicio.getTime() + Duration.ofDays(diasMaximos).toMillis());
+    }
+
+    private RefreshTokenPair emitirNuevoToken(String userId, String familyId, Date inicioSesion) {
         String raw = generarTokenCrudo();
         Date expiracion = new Date(System.currentTimeMillis() + diasExpiracion * 24L * 60 * 60 * 1000);
+        Date fin = finDeSesion(inicioSesion);
+        if (expiracion.after(fin)) expiracion = fin;
 
         RefreshToken nuevo = RefreshToken.builder()
                 .tokenHash(hashear(raw))
@@ -110,6 +132,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
                 .familyId(familyId)
                 .revocado(false)
                 .creadoEn(new Date())
+                .inicioSesion(inicioSesion)
                 .expiracion(expiracion)
                 .build();
 
