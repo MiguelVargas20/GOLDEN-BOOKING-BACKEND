@@ -75,7 +75,7 @@ class LimitePorIpTest {
     }
 
     private void entrar(String usuario, String ip) {
-        auth.login(new LoginDto(usuario, "Clave123"), desde(ip), new MockHttpServletResponse());
+        auth.login(new LoginDto(usuario, "Clave123", false), desde(ip), new MockHttpServletResponse());
     }
 
     private void cambiarClave(String usuario, String ip) {
@@ -115,5 +115,36 @@ class LimitePorIpTest {
         assertThrows(DemasiadosIntentosException.class,
                 () -> usuarios.registrar(new UsuarioRegistroDto(), desde("1.1.1.1")));
         verify(usuarioService, times(10)).registrarUsuario(any());
+    }
+
+    /** A través de Vercel todos comparten la IP de la conexión: cada visitante tiene su límite. */
+    private static MockHttpServletRequest porVercel(String visitante) {
+        MockHttpServletRequest peticion = desde("7.7.7.7");
+        peticion.addHeader("X-Vercel-Forwarded-For", visitante);
+        return peticion;
+    }
+
+    private void entrarPorVercel(String usuario, String visitante) {
+        auth.login(new LoginDto(usuario, "Clave123", false), porVercel(visitante), new MockHttpServletResponse());
+    }
+
+    @Test
+    void unVisitanteBloqueadoNoBloqueaALosDemasQueLleganPorVercel() {
+        for (int i = 0; i < 30; i++) {
+            String usuario = "usuario" + i;
+            assertThrows(BadCredentialsException.class, () -> entrarPorVercel(usuario, "1.1.1.1"));
+        }
+        assertThrows(DemasiadosIntentosException.class, () -> entrarPorVercel("otro", "1.1.1.1"));
+        assertThrows(BadCredentialsException.class, () -> entrarPorVercel("otro", "2.2.2.2"));
+    }
+
+    @Test
+    void inventarseLaIpEnCadaIntentoTambienTieneUnTope() {
+        for (int i = 0; i < 300; i++) {
+            String usuario = "usuario" + i;
+            String ip = "10.0." + i / 250 + "." + i % 250;
+            assertThrows(BadCredentialsException.class, () -> entrarPorVercel(usuario, ip));
+        }
+        assertThrows(DemasiadosIntentosException.class, () -> entrarPorVercel("otro", "3.3.3.3"));
     }
 }

@@ -22,4 +22,7 @@ public class LoginDto {
     /** Contraseña en texto plano (se compara con el hash BCrypt) */
     private String password;
 
+    /** Mantener la sesión al cerrar el navegador. */
+    private boolean recordarme;
+
 }

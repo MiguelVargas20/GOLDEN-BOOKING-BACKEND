@@ -15,4 +15,6 @@ public interface RefreshTokenRepository extends MongoRepository<RefreshToken, St
     List<RefreshToken> findByFamilyId(String familyId);
 
     List<RefreshToken> findByUserIdAndRevocadoFalse(String userId);
+
+    boolean existsByFamilyIdAndRevocadoFalse(String familyId);
 }

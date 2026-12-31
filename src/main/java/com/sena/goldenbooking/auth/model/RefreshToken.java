@@ -49,6 +49,12 @@ public class RefreshToken {
 
     private Date revocadoEn;
 
+    /** Cuándo se cambió por uno nuevo al renovar (null si se revocó por otro motivo). */
+    private Date reemplazadoEn;
+
+    /** "Recordarme": si es false, el navegador borra la cookie al cerrarse. */
+    private Boolean recordar;
+
     @Indexed(expireAfterSeconds = 0) // Mongo TTL: borra el documento al llegar la fecha
     private Date expiracion;
 }

@@ -26,6 +26,11 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     private final RefreshTokenRepository repo;
     private final SecureRandom random = new SecureRandom();
 
+    // Si se recarga la página justo mientras se renueva la sesión, el servidor ya cambió
+    // el token pero el navegador no alcanzó a guardar el nuevo y vuelve a mandar el
+    // anterior. Sin este margen, eso se tomaba por un robo y cerraba la sesión.
+    private static final Duration SEGUNDOS_DE_GRACIA = Duration.ofSeconds(30);
+
     // Días de validez del refresh token (configurable por properties/env)
     @Value("${jwt.refresh.expiracion-dias:7}")
     private int diasExpiracion;
@@ -40,9 +45,9 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     }
 
     @Override
-    public RefreshTokenPair crearNuevoRefreshToken(String userId) {
+    public RefreshTokenPair crearNuevoRefreshToken(String userId, boolean recordar) {
         String familyId = UUID.randomUUID().toString();
-        return emitirNuevoToken(userId, familyId, new Date());
+        return emitirNuevoToken(userId, familyId, new Date(), recordar);
     }
 
     @Override
@@ -52,7 +57,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
         RefreshToken actual = repo.findByTokenHash(hash)
                 .orElseThrow(() -> new RefreshTokenInvalidoException("Refresh token inválido o desconocido"));
 
-        if (actual.isRevocado()) {
+        if (actual.isRevocado() && !recienReemplazado(actual)) {
             // El token ya fue usado antes (o cerrado sesión): esto es reuso.
             // Se asume posible robo → se revoca toda la sesión/familia.
             log.warn("Reuso de refresh token detectado. userId={} familyId={} — revocando toda la familia",
@@ -71,21 +76,34 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
         }
 
         // Rotación: se consume el actual y se emite uno nuevo de la misma familia
-        actual.setRevocado(true);
-        actual.setRevocadoEn(new Date());
-        repo.save(actual);
+        if (!actual.isRevocado()) {
+            Date ahora = new Date();
+            actual.setRevocado(true);
+            actual.setRevocadoEn(ahora);
+            actual.setReemplazadoEn(ahora);
+            repo.save(actual);
+        }
 
-        return emitirNuevoToken(actual.getUserId(), actual.getFamilyId(), inicioDe(actual));
+        // Los tokens anteriores a "recordar" tenían siempre una cookie de varios días
+        boolean recordar = !Boolean.FALSE.equals(actual.getRecordar());
+        return emitirNuevoToken(actual.getUserId(), actual.getFamilyId(), inicioDe(actual), recordar);
+    }
+
+    /**
+     * ¿Se cambió por otro hace unos segundos y la sesión sigue abierta? Si la sesión se
+     * cerró (logout, cambio de contraseña, robo) no queda ningún token vigente en la familia.
+     */
+    private boolean recienReemplazado(RefreshToken token) {
+        return token.getReemplazadoEn() != null
+                && token.getReemplazadoEn().toInstant().plus(SEGUNDOS_DE_GRACIA).isAfter(new Date().toInstant())
+                && repo.existsByFamilyIdAndRevocadoFalse(token.getFamilyId());
     }
 
     @Override
     public void revocarPorToken(String rawToken) {
         String hash = hashear(rawToken);
-        repo.findByTokenHash(hash).ifPresent(t -> {
-            t.setRevocado(true);
-            t.setRevocadoEn(new Date());
-            repo.save(t);
-        });
+        // Toda la familia: por el margen de renovación puede haber más de uno vigente
+        repo.findByTokenHash(hash).ifPresent(t -> revocarFamilia(t.getFamilyId()));
     }
 
     @Override
@@ -120,7 +138,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
         return new Date(inicio.getTime() + Duration.ofDays(diasMaximos).toMillis());
     }
 
-    private RefreshTokenPair emitirNuevoToken(String userId, String familyId, Date inicioSesion) {
+    private RefreshTokenPair emitirNuevoToken(String userId, String familyId, Date inicioSesion, boolean recordar) {
         String raw = generarTokenCrudo();
         Date expiracion = new Date(System.currentTimeMillis() + diasExpiracion * 24L * 60 * 60 * 1000);
         Date fin = finDeSesion(inicioSesion);
@@ -134,11 +152,12 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
                 .creadoEn(new Date())
                 .inicioSesion(inicioSesion)
                 .expiracion(expiracion)
+                .recordar(recordar)
                 .build();
 
         repo.save(nuevo);
 
-        return new RefreshTokenPair(raw, expiracion, userId);
+        return new RefreshTokenPair(raw, expiracion, userId, recordar);
     }
 
     // 512 bits de entropía, codificados en Base64 URL-safe (apto para cookie)

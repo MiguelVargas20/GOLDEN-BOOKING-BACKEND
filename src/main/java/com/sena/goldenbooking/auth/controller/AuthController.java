@@ -1,8 +1,8 @@
 package com.sena.goldenbooking.auth.controller;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,12 +32,14 @@ import com.sena.goldenbooking.auth.service.RefreshTokenService;
 import com.sena.goldenbooking.auth.service.RefreshTokenService.RefreshTokenPair;
 import com.sena.goldenbooking.auth.service.TokenService;
 import com.sena.goldenbooking.compartido.email.EmailService;
+import com.sena.goldenbooking.compartido.exception.AccesoDenegadoException;
 import com.sena.goldenbooking.compartido.exception.RecursoNoEncontradoException;
 import com.sena.goldenbooking.compartido.exception.RefreshTokenInvalidoException;
 import com.sena.goldenbooking.compartido.exception.RespuestaError;
 import com.sena.goldenbooking.compartido.exception.SolicitudInvalidaException;
 import com.sena.goldenbooking.demo.CuentaDemoService;
 import com.sena.goldenbooking.security.JwtService;
+import com.sena.goldenbooking.usuarios.model.Documento;
 import com.sena.goldenbooking.usuarios.model.EstadoUsuario;
 import com.sena.goldenbooking.usuarios.model.Usuario;
 import com.sena.goldenbooking.usuarios.model.UsuarioAuth;
@@ -68,12 +70,17 @@ public class AuthController {
 
     private static final String COOKIE_REFRESH = "refreshToken";
 
-    // SameSite de la cookie de refresh (app.cookie.same-site / COOKIE_SAME_SITE).
-    // Con "Lax" el navegador NO envía la cookie en peticiones fetch entre
-    // sitios distintos (vercel.app -> backend en AWS), así que /auth/refresh
-    // nunca recibía el refresh token. "None" exige Secure, es decir, que el
-    // backend se sirva por HTTPS (localhost se considera seguro en desarrollo).
-    @Value("${app.cookie.same-site:None}")
+    /**
+     * Protección CSRF de los endpoints que usan la cookie. Otro sitio web puede hacer que el
+     * navegador mande la cookie (con un formulario oculto), pero no puede agregar cabeceras
+     * propias: para eso el navegador pide permiso antes (CORS) y solo lo tiene nuestra web.
+     */
+    public static final String CABECERA_CSRF = "X-Golden-Booking";
+
+    // La web llama a /auth por su propia dirección (vercel.json reenvía al backend), así que
+    // la cookie es del mismo sitio y puede ser "Strict": nunca viaja en peticiones que
+    // empiezan en otra página.
+    @Value("${app.cookie.same-site:Strict}")
     private String cookieSameSite;
 
     // Rate limiting: máximo de intentos antes de bloquear, y minutos que dura el bloqueo.
@@ -87,6 +94,8 @@ public class AuthController {
     // contraseña contra muchos usuarios, o pedir correos para muchas direcciones.
     // Son más altos porque varias personas pueden compartir IP (la red de un colegio).
     private static final int MAX_FALLOS_LOGIN_IP = 30;
+    // Un solo contador para los dos sitios donde se puede adivinar una contraseña
+    private static final String LIMITE_LOGIN_IP = "login-ip";
     private static final int MAX_RECUPERACIONES_IP = 15;
 
     // Misma longitud mínima que exige el registro (UsuarioRegistroDto). Antes
@@ -125,9 +134,8 @@ public class AuthController {
         // AuthenticationManager, revisamos si esta cuenta ya se pasó del
         // límite de intentos fallidos en la ventana vigente.
         String claveLimite = "login:" + dto.getUsername().toLowerCase();
-        String claveIp = claveLoginIp(request);
         rateLimitService.verificarNoBloqueado(claveLimite, MAX_INTENTOS_LOGIN);
-        rateLimitService.verificarNoBloqueado(claveIp, MAX_FALLOS_LOGIN_IP);
+        rateLimitService.verificarIp(LIMITE_LOGIN_IP, request, MAX_FALLOS_LOGIN_IP);
 
         try {
             authManager.authenticate(
@@ -137,7 +145,7 @@ public class AuthController {
             // dejamos que la excepción original siga su curso normal
             // (el GlobalExceptionHandler ya sabe manejarla).
             rateLimitService.registrarIntento(claveLimite, VENTANA_LOGIN_MINUTOS);
-            rateLimitService.registrarIntento(claveIp, VENTANA_LOGIN_MINUTOS);
+            rateLimitService.registrarIntentoIp(LIMITE_LOGIN_IP, request, VENTANA_LOGIN_MINUTOS);
             throw ex;
         }
 
@@ -158,59 +166,63 @@ public class AuthController {
         // El de la IP no: si no, bastaría entrar a una cuenta propia para seguir probando otras.
         rateLimitService.limpiar(claveLimite);
 
-        return ResponseEntity.ok(abrirSesion(auth, perfil, response));
+        return ResponseEntity.ok(abrirSesion(auth, perfil, dto.isRecordarme(), response));
     }
 
     // Entrar a la cuenta de demostración, sin contraseña (ver CuentaDemoService).
     // El límite es por IP: cada entrada guarda un refresh token en la base.
     @PostMapping("/demo")
     public ResponseEntity<Map<String, Object>> demo(HttpServletRequest request, HttpServletResponse response) {
-        String claveLimite = "demo:" + request.getRemoteAddr();
-        rateLimitService.verificarNoBloqueado(claveLimite, MAX_ENTRADAS_DEMO);
-        rateLimitService.registrarIntento(claveLimite, VENTANA_LOGIN_MINUTOS);
+        exigirCabeceraCsrf(request);
+        rateLimitService.verificarIp("demo", request, MAX_ENTRADAS_DEMO);
+        rateLimitService.registrarIntentoIp("demo", request, VENTANA_LOGIN_MINUTOS);
 
         UsuarioAuth auth = cuentaDemo.obtener();
         Usuario perfil = usuarioRepo.findById(auth.getId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Perfil no encontrado"));
 
-        Map<String, Object> respuesta = abrirSesion(auth, perfil, response);
-        respuesta.put("demo", true);
-        return ResponseEntity.ok(respuesta);
+        return ResponseEntity.ok(abrirSesion(auth, perfil, false, response)); // la demo nunca se recuerda
     }
 
-    /** Un solo contador por IP para los dos sitios donde se puede adivinar una contraseña. */
-    private static String claveLoginIp(HttpServletRequest request) {
-        return "login-ip:" + request.getRemoteAddr();
+    /** Crea una sesión nueva (una familia de refresh tokens) y arma la respuesta que espera el frontend. */
+    private Map<String, Object> abrirSesion(UsuarioAuth auth, Usuario perfil, boolean recordar,
+                                            HttpServletResponse response) {
+        RefreshTokenPair refresh = refreshTokenService.crearNuevoRefreshToken(perfil.getId(), recordar);
+        return responderSesion("Login exitoso", auth, perfil, refresh, response);
     }
 
-    /** Emite el access token y la cookie de refresh, y arma la respuesta que espera el frontend. */
-    private Map<String, Object> abrirSesion(UsuarioAuth auth, Usuario perfil, HttpServletResponse response) {
-        List<String> roles = auth.getRls().stream()
-                .map(Enum::name)
-                .toList();
+    /**
+     * Pone la cookie de refresh y devuelve el access token con los datos del usuario. Al renovar
+     * van los mismos datos que al entrar: la web no guarda nada en el navegador y los
+     * recupera de aquí al recargar la página.
+     */
+    private Map<String, Object> responderSesion(String mensaje, UsuarioAuth auth, Usuario perfil,
+                                                RefreshTokenPair refresh, HttpServletResponse response) {
+        List<String> roles = auth.getRls().stream().map(Enum::name).toList();
+        setRefreshCookie(response, refresh);
 
-        String token = jwtService.generarToken(
-                auth.getUser(),
-                roles,
-                perfil.getNomUsr(),
-                perfil.getApellUsr(),
-                perfil.getId()
-        );
+        Documento documento = perfil.getDocId();
+        Map<String, Object> respuesta = new LinkedHashMap<>();
+        respuesta.put("timestamp", LocalDateTime.now());
+        respuesta.put("status", 200);
+        respuesta.put("mensaje", mensaje);
+        respuesta.put("id", perfil.getId());
+        respuesta.put("usuario", auth.getUser());
+        respuesta.put("nombreCompleto", perfil.getNomUsr() + " " + perfil.getApellUsr());
+        respuesta.put("roles", roles);
+        respuesta.put("documento", Map.of(
+                "tipo", documento != null && documento.getTipo() != null ? documento.getTipo() : "",
+                "numero", documento != null && documento.getNumeroD() != null ? documento.getNumeroD() : ""));
+        respuesta.put("demo", CuentaDemoService.USUARIO.equals(auth.getUser()));
+        respuesta.put("token", jwtService.generarToken(
+                auth.getUser(), roles, perfil.getNomUsr(), perfil.getApellUsr(), perfil.getId()));
+        return respuesta;
+    }
 
-        // Nueva sesión = nueva familia de refresh tokens (un dispositivo/login distinto)
-        RefreshTokenPair refresh = refreshTokenService.crearNuevoRefreshToken(perfil.getId());
-        setRefreshCookie(response, refresh.rawToken(), refresh.expiracion());
-
-        return new LinkedHashMap<>(Map.of(
-                "timestamp", LocalDateTime.now(),
-                "status", 200,
-                "id", perfil.getId(),
-                "mensaje", "Login exitoso",
-                "usuario", auth.getUser(),
-                "nombreCompleto", perfil.getNomUsr() + " " + perfil.getApellUsr(),
-                "roles", roles,
-                "token", token
-        ));
+    private static void exigirCabeceraCsrf(HttpServletRequest request) {
+        if (request.getHeader(CABECERA_CSRF) == null) {
+            throw new AccesoDenegadoException("Petición no permitida. Recarga la página e inténtalo de nuevo.");
+        }
     }
 
     // ── REFRESH ──────────────────────────────────────────────────
@@ -219,8 +231,10 @@ public class AuthController {
     @PostMapping("/refresh")
     public ResponseEntity<Map<String, Object>> refresh(
             @CookieValue(name = COOKIE_REFRESH, required = false) String refreshCookie,
+            HttpServletRequest request,
             HttpServletResponse response) {
 
+        exigirCabeceraCsrf(request);
         if (refreshCookie == null || refreshCookie.isBlank()) {
             throw new RefreshTokenInvalidoException("No se encontró refresh token, inicia sesión de nuevo");
         }
@@ -240,51 +254,30 @@ public class AuthController {
             throw new RefreshTokenInvalidoException("Tu cuenta está inactiva. Contacta al administrador.");
         }
 
-        List<String> roles = auth.getRls().stream()
-                .map(Enum::name)
-                .toList();
-
-        String nuevoAccessToken = jwtService.generarToken(
-                auth.getUser(),
-                roles,
-                perfil.getNomUsr(),
-                perfil.getApellUsr(),
-                perfil.getId()
-        );
-
-        setRefreshCookie(response, nuevoRefresh.rawToken(), nuevoRefresh.expiracion());
-
-        Map<String, Object> respuesta = Map.of(
-                "timestamp", LocalDateTime.now(),
-                "status", 200,
-                "mensaje", "Token renovado",
-                "token", nuevoAccessToken
-        );
-
-        return ResponseEntity.ok(respuesta);
+        return ResponseEntity.ok(responderSesion("Token renovado", auth, perfil, nuevoRefresh, response));
     }
 
-    private void setRefreshCookie(HttpServletResponse response, String rawToken, Date expiracion) {
-        long maxAgeSegundos = Math.max(0, Duration.between(java.time.Instant.now(), expiracion.toInstant()).getSeconds());
-
-        ResponseCookie cookie = ResponseCookie.from(COOKIE_REFRESH, rawToken)
-                .httpOnly(true)
-                .secure(true)              // requiere HTTPS en producción (en dev con localhost los navegadores lo permiten igual)
-                .sameSite(cookieSameSite)  // "None" en prod: el front (Vercel) y el back (AWS) son sitios distintos y con "Lax" la cookie no viaja
-                .path("/auth")             // solo se envía a endpoints de auth, reduce superficie de exposición
-                .maxAge(maxAgeSegundos)
-                .build();
-
-        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+    private void setRefreshCookie(HttpServletResponse response, RefreshTokenPair refresh) {
+        // Sin "Recordarme" va sin fecha: el navegador la borra al cerrarse
+        Duration duracion = Duration.ofSeconds(-1);
+        if (refresh.recordar()) {
+            duracion = Duration.between(Instant.now(), refresh.expiracion().toInstant());
+            if (duracion.isNegative()) duracion = Duration.ZERO;
+        }
+        escribirCookie(response, refresh.rawToken(), duracion);
     }
 
     private void clearRefreshCookie(HttpServletResponse response) {
-        ResponseCookie cookie = ResponseCookie.from(COOKIE_REFRESH, "")
-                .httpOnly(true)
-                .secure(true)
+        escribirCookie(response, "", Duration.ZERO);
+    }
+
+    private void escribirCookie(HttpServletResponse response, String valor, Duration duracion) {
+        ResponseCookie cookie = ResponseCookie.from(COOKIE_REFRESH, valor)
+                .httpOnly(true)            // JavaScript no puede leerla
+                .secure(true)              // requiere HTTPS en producción (con localhost los navegadores lo permiten igual)
                 .sameSite(cookieSameSite)
-                .path("/auth")
-                .maxAge(0)
+                .path("/auth")             // solo se envía a endpoints de auth, reduce superficie de exposición
+                .maxAge(duracion)
                 .build();
 
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
@@ -308,9 +301,8 @@ public class AuthController {
         // ("login:<usuario>"): los intentos fallidos en cualquiera de los dos
         // suman contra el mismo límite de 5 cada 15 minutos.
         String claveLimite = "login:" + username.toLowerCase();
-        String claveIp = claveLoginIp(request);
         rateLimitService.verificarNoBloqueado(claveLimite, MAX_INTENTOS_LOGIN);
-        rateLimitService.verificarNoBloqueado(claveIp, MAX_FALLOS_LOGIN_IP);
+        rateLimitService.verificarIp(LIMITE_LOGIN_IP, request, MAX_FALLOS_LOGIN_IP);
 
         // Mismo mensaje exista o no el usuario: antes respondía 404 "Usuario
         // no encontrado" vs 400 "contraseña incorrecta", lo que permitía
@@ -318,7 +310,7 @@ public class AuthController {
         UsuarioAuth auth = authRepo.findByUser(username).orElse(null);
         if (auth == null || !passwordEncoder.matches(passwordAntigua, auth.getPwd())) {
             rateLimitService.registrarIntento(claveLimite, VENTANA_LOGIN_MINUTOS);
-            rateLimitService.registrarIntento(claveIp, VENTANA_LOGIN_MINUTOS);
+            rateLimitService.registrarIntentoIp(LIMITE_LOGIN_IP, request, VENTANA_LOGIN_MINUTOS);
             throw new SolicitudInvalidaException("Usuario o contraseña actual incorrectos.");
         }
 
@@ -345,9 +337,12 @@ public class AuthController {
     public ResponseEntity<Void> logout(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @CookieValue(name = COOKIE_REFRESH, required = false) String refreshCookie,
+            HttpServletRequest request,
             HttpServletResponse response) {
 
-        // La cabecera es opcional y el endpoint es público: antes, sin cabecera
+        exigirCabeceraCsrf(request);
+
+        // La cabecera Authorization es opcional y el endpoint es público: antes, sin cabecera
         // respondía 500, y con el access token ya expirado respondía 401, así que
         // el refresh token (cookie) nunca se revocaba. Ahora el access token se
         // manda a la lista negra solo si sigue vigente (si ya expiró no sirve
