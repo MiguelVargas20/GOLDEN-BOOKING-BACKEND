@@ -1,0 +1,39 @@
+# Corre las pruebas con cada push. Las acciones van con su commit exacto (y no solo con
+# la versión) para que nadie pueda cambiar lo que se ejecuta aquí.
+name: Pruebas
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # Solo para comprobar que la aplicación arranca con una base real
+      mongodb:
+        image: mongo:8
+        ports: ["27017:27017"]
+    env:
+      JWT_SECRET: clave-solo-para-las-pruebas-de-github-actions
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+
+      - name: Pruebas
+        run: ./mvnw -B test
