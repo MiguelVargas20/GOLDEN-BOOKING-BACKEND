@@ -39,7 +39,7 @@ class AvisosSeguridadCorreoTest {
 
     @Test
     void elIngresoDiceDondeYConQueSinMostrarLaIp() {
-        email.enviarAvisoIngresoAdmin("jefe@correo.com", "jefe", new Visitante("Bogotá, Colombia", "Chrome en Windows"));
+        email.enviarAvisoIngresoAdmin("jefe@correo.com", "jefe", new Visitante("Cerca de Bogotá, Colombia", "Chrome en Windows"));
 
         assertThat(enviadoA("jefe@correo.com"))
                 .contains("jefe", "Cuándo", "Cerca de Bogotá, Colombia", "Chrome en Windows", BOTON)

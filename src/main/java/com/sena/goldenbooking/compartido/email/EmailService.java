@@ -144,7 +144,7 @@ public class EmailService {
     @Async
     public void enviarAvisoIngresoAdmin(String destinatario, String usuario, Visitante visitante) {
         Map<String, String> datos = new LinkedHashMap<>();
-        if (visitante.lugar() != null) datos.put("Dónde", "Cerca de " + visitante.lugar());
+        if (visitante.lugar() != null) datos.put("Dónde", visitante.lugar());
         if (visitante.dispositivo() != null) datos.put("Dispositivo", visitante.dispositivo());
         enviarAviso(destinatario, "Nuevo ingreso de administrador", usuario,
                 "Alguien entró con tu cuenta de administrador.", datos, BOTON_CAMBIAR_PASSWORD);

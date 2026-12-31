@@ -8,15 +8,16 @@ import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
- * Desde dónde y con qué se entró, en palabras: "Bogotá, Colombia" y "Chrome en Windows".
+ * Desde dónde y con qué se entró, en palabras: "Cerca de Bogotá, Colombia" y "Chrome en Windows".
  * Cualquiera de los dos es null si no se sabe. Solo sirve para informar: quien llame
- * directo al backend puede inventar las cabeceras.
+ * directo al backend puede inventar estos datos.
  */
 public record Visitante(String lugar, String dispositivo) {
 
-    // Vercel las calcula con la IP al reenviar /auth: la ubicación es aproximada
-    private static final String CABECERA_CIUDAD = "X-Vercel-IP-City";
-    private static final String CABECERA_PAIS = "X-Vercel-IP-Country";
+    // Vercel los calcula con la IP (la ubicación es aproximada), pero no reenvía sus cabeceras
+    // a otro servidor: vercel.json, en el repo de la web, los agrega a la dirección del login
+    private static final String PARAMETRO_CIUDAD = "ciudad";
+    private static final String PARAMETRO_PAIS = "pais";
     private static final Pattern CIUDAD = Pattern.compile("[\\p{L}][\\p{L}\\p{M} .'’-]{0,59}");
     private static final Pattern PAIS = Pattern.compile("[A-Z]{2}");
 
@@ -31,7 +32,7 @@ public record Visitante(String lugar, String dispositivo) {
 
     public static Visitante de(HttpServletRequest peticion) {
         return new Visitante(
-                lugar(peticion.getHeader(CABECERA_CIUDAD), peticion.getHeader(CABECERA_PAIS)),
+                lugar(peticion.getParameter(PARAMETRO_CIUDAD), peticion.getParameter(PARAMETRO_PAIS)),
                 dispositivo(peticion.getHeader("User-Agent")));
     }
 
@@ -40,10 +41,10 @@ public record Visitante(String lugar, String dispositivo) {
                 ? Locale.of("", codigoPais).getDisplayCountry(Locale.of("es", "CO")) : null;
         String nombre = decodificar(ciudad);
         if (nombre == null) return pais;
-        return pais == null ? nombre : nombre + ", " + pais;
+        return "Cerca de " + (pais == null ? nombre : nombre + ", " + pais);
     }
 
-    /** Vercel manda "Bogot%C3%A1" por Bogotá. */
+    /** Vercel escribe "Bogot%C3%A1" por Bogotá, y puede llegar todavía así. */
     private static String decodificar(String ciudad) {
         if (ciudad == null) return null;
         try {
