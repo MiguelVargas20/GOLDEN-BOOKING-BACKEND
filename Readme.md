@@ -19,7 +19,7 @@ Todo corre en planes gratis: Render (API), MongoDB Atlas M0 (base de datos) y Ve
 El archivo `application.properties` ya tiene la configuración por defecto.
 Para producción configura estas variables de entorno:
 - `JWT_SECRET` — clave secreta para JWT (mínimo 32 caracteres)
-- `CORS_ALLOWED_ORIGINS` — orígenes del frontend separados por coma (ej: `https://golden-booking-frontend.vercel.app`). Se usa para CORS y para el WebSocket. Admite comodines para los despliegues de vista previa de Vercel (ej: `https://golden-booking-frontend-*.vercel.app`); la "/" final se ignora.
+- `CORS_ALLOWED_ORIGINS` — orígenes del frontend separados por coma (ej: `https://golden-booking-frontend.vercel.app`). Se usa para CORS y para el WebSocket. Solo direcciones exactas: las que llevan `*` se ignoran, porque cualquiera podría crear en Vercel un sitio que coincida y robar sesiones. Para probar una vista previa, agrega su dirección completa.
 - `APP_FRONTEND_URL` — URL del frontend, para los enlaces de los correos (verificar cuenta, restablecer contraseña).
 - `COOKIE_SAME_SITE` — SameSite de la cookie del refresh token (por defecto `None`, necesario con front y back en dominios distintos). **Requiere que el backend se sirva por HTTPS.**
 - `APP_ZONA_HORARIA` — zona horaria del negocio (por defecto `America/Bogota`). El servidor puede correr en UTC; esta zona se usa para las reglas de cancelación, recordatorios y el `.ics`.
@@ -151,7 +151,7 @@ con Java 25 y lo corre con memoria ajustada a 512 MB (plan gratis).
 | --- | --- |
 | `MONGODB_URI` | Conexión de MongoDB Atlas (`mongodb+srv://…/goldenbooking?retryWrites=true&w=majority`) |
 | `JWT_SECRET` | Clave larga (mínimo 32 caracteres) |
-| `CORS_ALLOWED_ORIGINS` | `https://golden-booking-frontend.vercel.app,https://golden-booking-frontend-*.vercel.app` |
+| `CORS_ALLOWED_ORIGINS` | `https://golden-booking-frontend.vercel.app` |
 | `APP_FRONTEND_URL` | `https://golden-booking-frontend.vercel.app` |
 | `COOKIE_SAME_SITE` | `None` |
 | `MAIL_USERNAME` | Correo remitente (verificado en Brevo) |

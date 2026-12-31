@@ -15,15 +15,15 @@ class OrigenesPermitidosTest {
     }
 
     @Test
-    void conComodinAceptaLosPreviewsDeVercelYRechazaOtrosDominios() {
+    void ignoraLosComodinesPorqueCualquieraPuedeCrearUnSitioQueCoincida() {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowCredentials(true);
-        config.setAllowedOriginPatterns(OrigenesPermitidos.parsear(
+        config.setAllowedOrigins(OrigenesPermitidos.parsear(
                 "https://goldenbooking.vercel.app,https://goldenbooking-*.vercel.app"));
 
         assertThat(config.checkOrigin("https://goldenbooking.vercel.app")).isNotNull();
-        assertThat(config.checkOrigin("https://goldenbooking-git-test-miguel.vercel.app")).isNotNull();
-        assertThat(config.checkOrigin("https://otro-sitio.vercel.app")).isNull();
+        assertThat(config.checkOrigin("https://goldenbooking-de-un-atacante.vercel.app")).isNull();
+        assertThat(OrigenesPermitidos.parsear("*, https://*.vercel.app, http://localhost:[*]")).isEmpty();
         assertThat(config.checkOrigin("https://evil.com")).isNull();
     }
 }

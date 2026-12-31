@@ -49,7 +49,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         // Endpoint al que el front se conecta para iniciar WebSocket
         // SockJS es un fallback para navegadores que no soportan WebSocket nativo
         registry.addEndpoint("/ws")
-                .setAllowedOriginPatterns(OrigenesPermitidos.parsear(allowedOrigins).toArray(String[]::new))
+                .setAllowedOrigins(OrigenesPermitidos.parsear(allowedOrigins).toArray(String[]::new))
                 .withSockJS();
     }
 }

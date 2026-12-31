@@ -222,8 +222,8 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        // Patrones: admite orígenes exactos y comodines (previews de Vercel)
-        config.setAllowedOriginPatterns(OrigenesPermitidos.parsear(allowedOrigins));
+        // Solo orígenes exactos, sin comodines (ver OrigenesPermitidos)
+        config.setAllowedOrigins(OrigenesPermitidos.parsear(allowedOrigins));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);
