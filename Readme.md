@@ -172,12 +172,13 @@ con Java 25 y lo corre con memoria ajustada a 512 MB (plan gratis).
 | `CORS_ALLOWED_ORIGINS` | `https://golden-booking-frontend.vercel.app` |
 | `APP_FRONTEND_URL` | `https://golden-booking-frontend.vercel.app` |
 | `COOKIE_SAME_SITE` | `Strict` (o no la pongas: es el valor por defecto) |
-| `MAIL_USERNAME` | Correo remitente (verificado en Brevo) |
-| `BREVO_API_KEY` | Clave de la API de Brevo: los correos salen por HTTPS aunque el hosting bloquee SMTP (Render lo bloquea en el plan gratis) |
+| `MAIL_USERNAME` | Correo oficial: recibe los mensajes de contacto y es el remitente en Brevo |
+| `GMAIL_SCRIPT_URL` y `GMAIL_SCRIPT_CLAVE` | Envían los correos desde la cuenta real de Gmail por HTTPS (Render bloquea SMTP en el plan gratis). Cómo obtenerlas: [`scripts/README-correo-gmail.md`](scripts/README-correo-gmail.md) |
+| `BREVO_API_KEY` | Respaldo si Gmail falla o pasa de 100 correos al día. Brevo muestra un remitente `…@brevosend.com` |
 | `MANAGEMENT_HEALTH_MONGODB_ENABLED` | `false`: la revisión de salud no depende de la base |
 
-`PORT` lo pone Render solo (`server.port=${PORT:8080}`). Con `BREVO_API_KEY`
-vacía, los correos salen por SMTP (Gmail) con `MAIL_APP_PASSWORD`, como en un servidor propio.
+`PORT` lo pone Render solo (`server.port=${PORT:8080}`). Sin las variables
+de Gmail ni la de Brevo, los correos salen por SMTP (Gmail) con `MAIL_APP_PASSWORD`, como en un servidor propio.
 
 En el plan gratis el servicio se duerme tras ~15 min sin visitas y tarda ~1 min
 en despertar; el frontend muestra el aviso "Despertando el servidor" mientras tanto.
