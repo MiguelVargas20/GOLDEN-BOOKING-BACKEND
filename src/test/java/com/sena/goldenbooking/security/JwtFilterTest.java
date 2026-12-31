@@ -33,6 +33,7 @@ class JwtFilterTest {
     private JwtService jwtService;
     private UsuarioAuthRepository authRepo;
     private UsuarioRepository usuarioRepo;
+    private TokenInvalidadoRepository invalidados;
     private JwtFilter filtro;
     private String token;
     private UsuarioAuth auth;
@@ -43,7 +44,8 @@ class JwtFilterTest {
         ReflectionTestUtils.setField(jwtService, "CLAVE", "clave-de-pruebas-de-al-menos-32-caracteres!!");
         authRepo = mock(UsuarioAuthRepository.class);
         usuarioRepo = mock(UsuarioRepository.class);
-        filtro = new JwtFilter(jwtService, mock(TokenInvalidadoRepository.class), authRepo, usuarioRepo);
+        invalidados = mock(TokenInvalidadoRepository.class);
+        filtro = new JwtFilter(jwtService, invalidados, authRepo, usuarioRepo);
 
         // El token dice ROL_ADMIN a propósito: el filtro debe ignorarlo y usar la BD
         token = jwtService.generarToken("ana", List.of("ROL_ADMIN"), "Ana", "Paz", "u1");
@@ -125,6 +127,17 @@ class JwtFilterTest {
 
         assertEquals("hash-nuevo", auth.getPwd());
         assertNotNull(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    @Test
+    void trasCerrarSesionElTokenDejaDeServir() throws Exception {
+        usuarioConEstado(EstadoUsuario.ACTIVO);
+        when(invalidados.existsById(Huella.de(token))).thenReturn(true);
+
+        MockHttpServletRequest req = ejecutar();
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        assertEquals(JwtFilter.MOTIVO_SESION_EXPIRADA, req.getAttribute(JwtFilter.ATRIBUTO_MOTIVO));
     }
 
     @Test

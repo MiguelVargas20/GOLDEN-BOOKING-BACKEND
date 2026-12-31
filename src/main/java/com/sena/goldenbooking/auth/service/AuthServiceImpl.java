@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 
 import com.sena.goldenbooking.auth.model.TokenInvalidado;
 import com.sena.goldenbooking.auth.repository.TokenInvalidadoRepository;
+import com.sena.goldenbooking.security.Huella;
 import com.sena.goldenbooking.security.JwtService;
 
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +27,7 @@ public class AuthServiceImpl implements AuthService {
     public void logout(String token) {
         try {
             TokenInvalidado tokenInvalidado = TokenInvalidado.builder()
-                    .token(token)
+                    .huella(Huella.de(token))
                     .expiracion(jwtService.extraerExpiracion(token))
                     .build();
             tokenInvalidadoRepo.save(tokenInvalidado);

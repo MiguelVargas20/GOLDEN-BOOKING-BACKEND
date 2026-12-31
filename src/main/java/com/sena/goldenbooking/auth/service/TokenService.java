@@ -1,6 +1,7 @@
 package com.sena.goldenbooking.auth.service;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -10,6 +11,7 @@ import com.sena.goldenbooking.auth.model.TokenVerificacion;
 import com.sena.goldenbooking.auth.repository.TokenVerificacionRepository;
 import com.sena.goldenbooking.compartido.exception.RecursoNoEncontradoException;
 import com.sena.goldenbooking.compartido.exception.SolicitudInvalidaException;
+import com.sena.goldenbooking.security.Huella;
 
 @Service
 public class TokenService {
@@ -30,7 +32,7 @@ public class TokenService {
         String codigo = UUID.randomUUID().toString();
 
         TokenVerificacion nuevoToken = TokenVerificacion.builder()
-                .token(codigo)
+                .token(Huella.de(codigo))
                 .correo(correo)
                 .tipo(tipo)
                 .fechaCreacion(LocalDateTime.now())
@@ -46,7 +48,7 @@ public class TokenService {
      * Lanza excepción si no existe (inválido o ya expiró y MongoDB lo borró).
      */
     public String validarYObtenerCorreo(String token, TipoToken tipoEsperado) {
-        TokenVerificacion tokenEncontrado = tokenRepository.findByToken(token)
+        TokenVerificacion tokenEncontrado = buscar(token)
                 .orElseThrow(() -> new RecursoNoEncontradoException("El enlace no es válido o ya expiró."));
 
         if (tokenEncontrado.getTipo() != tipoEsperado) {
@@ -58,6 +60,10 @@ public class TokenService {
 
     /** Elimina el token una vez usado, para que no se pueda reutilizar. */
     public void invalidarToken(String token) {
-        tokenRepository.findByToken(token).ifPresent(tokenRepository::delete);
+        buscar(token).ifPresent(tokenRepository::delete);
+    }
+
+    private Optional<TokenVerificacion> buscar(String token) {
+        return token == null ? Optional.empty() : tokenRepository.findByToken(Huella.de(token));
     }
 }

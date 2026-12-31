@@ -1,8 +1,5 @@
 package com.sena.goldenbooking.auth.service;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
@@ -16,6 +13,8 @@ import org.springframework.stereotype.Service;
 import com.sena.goldenbooking.auth.model.RefreshToken;
 import com.sena.goldenbooking.auth.repository.RefreshTokenRepository;
 import com.sena.goldenbooking.compartido.exception.RefreshTokenInvalidoException;
+
+import com.sena.goldenbooking.security.Huella;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -52,7 +51,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
 
     @Override
     public RefreshTokenPair rotar(String rawToken) {
-        String hash = hashear(rawToken);
+        String hash = Huella.de(rawToken);
 
         RefreshToken actual = repo.findByTokenHash(hash)
                 .orElseThrow(() -> new RefreshTokenInvalidoException("Refresh token inválido o desconocido"));
@@ -101,7 +100,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
 
     @Override
     public void revocarPorToken(String rawToken) {
-        String hash = hashear(rawToken);
+        String hash = Huella.de(rawToken);
         // Toda la familia: por el margen de renovación puede haber más de uno vigente
         repo.findByTokenHash(hash).ifPresent(t -> revocarFamilia(t.getFamilyId()));
     }
@@ -145,7 +144,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
         if (expiracion.after(fin)) expiracion = fin;
 
         RefreshToken nuevo = RefreshToken.builder()
-                .tokenHash(hashear(raw))
+                .tokenHash(Huella.de(raw))
                 .userId(userId)
                 .familyId(familyId)
                 .revocado(false)
@@ -165,20 +164,5 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
         byte[] bytes = new byte[64];
         random.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
-
-    private String hashear(String valor) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(valor.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder();
-            for (byte b : hash) {
-                sb.append(String.format("%02x", b));
-            }
-            return sb.toString();
-        } catch (NoSuchAlgorithmException e) {
-            // SHA-256 siempre está disponible en la JVM estándar; no debería ocurrir nunca
-            throw new IllegalStateException("Algoritmo de hash no disponible", e);
-        }
     }
 }

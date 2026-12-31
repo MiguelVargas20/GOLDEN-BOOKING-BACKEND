@@ -22,7 +22,7 @@ public class TokenVerificacion {
     @Id
     private String id;
 
-    /** El código único que se manda por correo */
+    /** Huella SHA-256 del código que se manda por correo (el código no se guarda) */
     @Indexed(unique = true)
     private String token;
 

@@ -19,7 +19,7 @@ import lombok.NoArgsConstructor;
 public class TokenInvalidado {
 
     @Id
-    private String token;           // El token mismo es el ID (evita duplicados)
+    private String huella;          // SHA-256 del token: el token mismo nunca se guarda
 
 
     @Indexed(expireAfterSeconds = 0) // MongoDB borra el documento cuando llegue a 'expiracion'

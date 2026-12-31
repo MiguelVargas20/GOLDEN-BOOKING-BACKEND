@@ -130,7 +130,7 @@ public class JwtFilter extends OncePerRequestFilter {
             Date emitido = jwtService.obtenerClaims(token).getIssuedAt();
 
             // 2. Lista negra (logout)
-            if (tokenInvalidadoRepo.existsById(token)) {
+            if (tokenInvalidadoRepo.existsById(Huella.de(token))) {
                 log.warn("Token en lista negra (sesión cerrada). IP: {} | Endpoint: {}", ip, uri);
                 return ResultadoToken.rechazado(MOTIVO_SESION_EXPIRADA);
             }
