@@ -18,7 +18,7 @@ class AvisosSeguridadCorreoTest {
 
     @BeforeEach
     void setUp() {
-        email = new EmailService(correo, mock(BrevoClient.class));
+        email = new EmailService(correo, mock(GmailScriptClient.class), mock(BrevoClient.class));
         ReflectionTestUtils.setField(email, "frontendUrl", "https://club.test");
     }
 
