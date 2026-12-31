@@ -21,6 +21,8 @@ import com.sena.goldenbooking.auditoria.AccionAuditada;
 import com.sena.goldenbooking.auditoria.AuditoriaService;
 import com.sena.goldenbooking.auth.service.RefreshTokenService;
 import com.sena.goldenbooking.auth.service.TokenService;
+import com.sena.goldenbooking.auth.service.AvisosSeguridadService;
+import com.sena.goldenbooking.auth.service.ConfirmacionPassword;
 import com.sena.goldenbooking.compartido.email.EmailService;
 import com.sena.goldenbooking.compartido.exception.ConflictoDeNegocioException;
 import com.sena.goldenbooking.compartido.exception.RecursoNoEncontradoException;
@@ -43,6 +45,8 @@ class EdicionUsuarioAdminTest {
     private UsuarioAuthRepository authRepo;
     private ReservasPorDocumentoService reservasPorDocumento;
     private final AuditoriaService auditoria = mock(AuditoriaService.class);
+    private final AvisosSeguridadService avisos = mock(AvisosSeguridadService.class);
+    private final ConfirmacionPassword confirmacion = mock(ConfirmacionPassword.class);
     private UsuarioServiceImpl service;
     private Usuario usuario;
     private UsuarioAuth auth;
@@ -53,7 +57,8 @@ class EdicionUsuarioAdminTest {
         authRepo = mock(UsuarioAuthRepository.class);
         reservasPorDocumento = mock(ReservasPorDocumentoService.class);
         service = new UsuarioServiceImpl(userRepo, authRepo, new UsuarioMapperImpl(), mock(PasswordEncoder.class),
-                mock(EmailService.class), mock(TokenService.class), mock(RefreshTokenService.class), reservasPorDocumento, auditoria);
+                mock(EmailService.class), mock(TokenService.class), mock(RefreshTokenService.class), reservasPorDocumento, auditoria,
+                avisos, confirmacion);
 
         Documento doc = new Documento();
         doc.setTipo("CC");
@@ -162,13 +167,30 @@ class EdicionUsuarioAdminTest {
                 UsuarioDto.builder().fechaNacimiento(java.time.LocalDate.now().plusDays(1)).build(), "admin"));
     }
 
+    @Test
+    void siElAdminCambiaUnCorreoSeAvisaAlAnterior() {
+        service.actualizarUsuario("u1", UsuarioDto.builder().email("ana@nuevo.com").build(), "admin");
+        verify(avisos).correoCambiado("ana", "ana@test.com", "ana@nuevo.com");
+    }
+
+    @Test
+    void elAdminNoCambiaSuPropioCorreoSinPassword() {
+        assertThrows(SolicitudInvalidaException.class,
+                () -> service.actualizarUsuario("u1", UsuarioDto.builder().email("ana@nuevo.com").build(), "ana"));
+        verify(userRepo, never()).save(any());
+
+        // Con el mismo correo (así lo manda el formulario) sí puede editar lo demás
+        service.actualizarUsuario("u1", UsuarioDto.builder().email("ANA@test.com").telefono("3001234567").build(), "ana");
+        verifyNoInteractions(avisos);
+    }
+
     // ── Perfil propio (PATCH /api/usuarios/perfil/{id}) ─────────────────
 
     @Test
     void elPerfilActualizaContactoDireccionYFecha() {
         UsuarioDto r = service.actualizarPerfil("u1", java.util.Map.of(
                 "telefono", "3001234567", "ciudad", " Medellín ", "pais", "Colombia", "calle", "",
-                "fechaNacimiento", "1990-05-10"));
+                "fechaNacimiento", "1990-05-10"), "ana");
 
         assertEquals("3001234567", r.getTelefono());
         assertEquals("Medellín", r.getDireccion().getCd());
@@ -180,11 +202,11 @@ class EdicionUsuarioAdminTest {
     void elPerfilNoAceptaCorreoAjenoNiFechaInvalidaNiCambiaElDocumento() {
         when(userRepo.existsByCorreo("otro@test.com")).thenReturn(true);
         assertThrows(ConflictoDeNegocioException.class,
-                () -> service.actualizarPerfil("u1", java.util.Map.of("correo", "otro@test.com")));
+                () -> service.actualizarPerfil("u1", java.util.Map.of("correo", "otro@test.com"), "ana"));
         assertThrows(SolicitudInvalidaException.class,
-                () -> service.actualizarPerfil("u1", java.util.Map.of("fechaNacimiento", "10/05/1990")));
+                () -> service.actualizarPerfil("u1", java.util.Map.of("fechaNacimiento", "10/05/1990"), "ana"));
 
-        service.actualizarPerfil("u1", java.util.Map.of("documento", "999999"));
+        service.actualizarPerfil("u1", java.util.Map.of("documento", "999999"), "ana");
         assertEquals("100000", usuario.getDocId().getNumeroD());
         verify(reservasPorDocumento, never()).trasladarDocumento(anyString(), anyString());
     }

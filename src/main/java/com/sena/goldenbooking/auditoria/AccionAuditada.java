@@ -5,6 +5,7 @@ public enum AccionAuditada {
     /** Entró un administrador o recepción. */
     INGRESO_PERSONAL,
     PASSWORD_CAMBIADA,
+    CORREO_CAMBIADO,
     /** Cuenta creada desde el panel (el registro público no se anota). */
     CUENTA_CREADA,
     ROLES_CAMBIADOS,

@@ -34,6 +34,7 @@ import com.sena.goldenbooking.cargos.model.Cargo;
 import com.sena.goldenbooking.cargos.model.EstadoCargo;
 import com.sena.goldenbooking.cargos.repository.CargoRepository;
 import com.sena.goldenbooking.compartido.email.EmailService;
+import com.sena.goldenbooking.compartido.web.Visitante;
 import com.sena.goldenbooking.security.Huella;
 import com.sena.goldenbooking.security.JwtService;
 import com.sena.goldenbooking.usuarios.model.EstadoUsuario;
@@ -81,7 +82,9 @@ class AuditoriaTest {
 
     private int pedir(String metodo, String ruta, String cuerpo) throws Exception {
         var peticion = MockMvcRequestBuilders.request(HttpMethod.valueOf(metodo), ruta)
-                .header("X-Vercel-Forwarded-For", "190.24.1.2");
+                .header("X-Vercel-Forwarded-For", "190.24.1.2")
+                .header("X-Vercel-IP-City", "Bogot%C3%A1").header("X-Vercel-IP-Country", "CO")
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143.0 Safari/537.36");
         if (cuerpo == null) {
             peticion.header("Authorization", "Bearer " + jwt.generarToken("jefe", List.of(), "Jefe", "Paz", "j1"));
         } else {
@@ -102,7 +105,7 @@ class AuditoriaTest {
 
         assertThat(anotado()).extracting("accion", "autor", "ip")
                 .containsExactly(AccionAuditada.INGRESO_PERSONAL, "jefe", "190.24.1.2");
-        verify(email).enviarAvisoIngresoAdmin(CORREO, "jefe", "190.24.1.2");
+        verify(email).enviarAvisoIngresoAdmin(CORREO, "jefe", new Visitante("Bogotá, Colombia", "Chrome en Windows"));
     }
 
     @Test

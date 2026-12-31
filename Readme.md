@@ -100,8 +100,9 @@ en cada petición, así que un cambio de rol vale de inmediato.
 
 ## Seguridad
 - **Acceso a datos:** `AccesoADatosAjenosTest` recorre todos los endpoints y comprueba que un cliente no llegue a los datos de otro. Si agregas un endpoint, la prueba falla hasta que lo pongas en la lista que le corresponde.
-- **Registro de acciones delicadas:** la colección `auditoria` guarda quién cambió un rol, creó, desactivó o eliminó una cuenta, borró algo o cambió su contraseña, y los ingresos del personal. No tiene pantalla: ábrela en Atlas (Browse Collections) y ordena con `{ fecha: -1 }`. Cada registro se borra solo a los 180 días.
-- **Avisos por correo:** al cambiar la contraseña de una cuenta y cada vez que entra un administrador.
+- **Registro de acciones delicadas:** la colección `auditoria` guarda quién cambió un rol, creó, desactivó o eliminó una cuenta, borró algo o cambió su contraseña o su correo, y los ingresos del personal. No tiene pantalla: ábrela en Atlas (Browse Collections) y ordena con `{ fecha: -1 }`. Cada registro se borra solo a los 180 días.
+- **Avisos por correo:** al cambiar la contraseña, al cambiar el correo (llega al anterior) y cada vez que entra un administrador, con la ciudad aproximada y el dispositivo.
+- **Cambio de correo:** pide la contraseña actual, porque con el correo se recupera la cuenta.
 - **Contraseñas:** se rechazan las fáciles de adivinar (`ReglasPassword`), aunque tengan mayúscula y número. Las que ya existen siguen sirviendo.
 - **Tokens:** en la base solo queda su huella SHA-256.
 

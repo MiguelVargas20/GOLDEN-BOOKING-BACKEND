@@ -33,6 +33,15 @@ public class RateLimitService {
     // IpVisitante): por eso también hay un tope por conexión.
     private static final int FACTOR_CONEXION = 10;
 
+    /** Contraseñas falladas de una cuenta, y minutos que dura el bloqueo. */
+    public static final int MAX_INTENTOS_LOGIN = 5;
+    public static final int VENTANA_LOGIN_MINUTOS = 15;
+
+    /** El mismo contador en todo lugar donde se pida la contraseña. */
+    public static String claveLogin(String username) {
+        return "login:" + username.toLowerCase();
+    }
+
     private final IntentoFallidoRepository repo;
 
     public RateLimitService(IntentoFallidoRepository repo) {

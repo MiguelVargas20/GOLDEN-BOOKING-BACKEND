@@ -15,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.sena.goldenbooking.auditoria.AccionAuditada;
 import com.sena.goldenbooking.auditoria.AuditoriaService;
 import com.sena.goldenbooking.auth.model.TipoToken;
+import com.sena.goldenbooking.auth.service.AvisosSeguridadService;
+import com.sena.goldenbooking.auth.service.ConfirmacionPassword;
 import com.sena.goldenbooking.auth.service.RefreshTokenService;
 import com.sena.goldenbooking.auth.service.TokenService;
 import com.sena.goldenbooking.compartido.email.EmailService;
@@ -53,13 +55,17 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     private final ReservasPorDocumentoService reservasPorDocumento;
     private final AuditoriaService auditoria;
+    private final AvisosSeguridadService avisos;
+    private final ConfirmacionPassword confirmacion;
 
     public UsuarioServiceImpl(UsuarioRepository userRepo, UsuarioAuthRepository authRepo,
             UsuarioMapper userMapper, PasswordEncoder passwordEncoder,
             EmailService emailService, TokenService tokenService,
             RefreshTokenService refreshTokenService,
             ReservasPorDocumentoService reservasPorDocumento,
-            AuditoriaService auditoria) {
+            AuditoriaService auditoria,
+            AvisosSeguridadService avisos,
+            ConfirmacionPassword confirmacion) {
         this.userRepo = userRepo;
         this.authRepo = authRepo;
         this.userMapper = userMapper;
@@ -69,6 +75,8 @@ public class UsuarioServiceImpl implements UsuarioService {
         this.refreshTokenService = refreshTokenService;
         this.reservasPorDocumento = reservasPorDocumento;
         this.auditoria = auditoria;
+        this.avisos = avisos;
+        this.confirmacion = confirmacion;
     }
 
     @Override
@@ -239,7 +247,12 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         // Correo: único (índice único en Mongo). Aquí sí se dice el motivo: lo ve el admin.
         String correoNuevo = dto.getEmail() != null ? dto.getEmail().trim() : null;
-        if (correoNuevo != null && !correoNuevo.equalsIgnoreCase(usuario.getCorreo()) && userRepo.existsByCorreo(correoNuevo)) {
+        String correoAnterior = usuario.getCorreo();
+        boolean cambiaCorreo = correoNuevo != null && !correoNuevo.equalsIgnoreCase(correoAnterior);
+        if (cambiaCorreo && esElMismoAdmin) {
+            throw new SolicitudInvalidaException("Tu propio correo se cambia desde Mi perfil, con tu contraseña.");
+        }
+        if (cambiaCorreo && userRepo.existsByCorreo(correoNuevo)) {
             throw new ConflictoDeNegocioException("Ese correo ya pertenece a otro usuario.");
         }
 
@@ -259,6 +272,9 @@ public class UsuarioServiceImpl implements UsuarioService {
         EstadoUsuario estadoAnterior = usuario.getEstado();
         userMapper.actualizarUsuario(dto, usuario);
         Usuario guardado = userRepo.save(usuario);
+        if (cambiaCorreo) {
+            avisos.correoCambiado(auth != null ? auth.getUser() : id, correoAnterior, correoNuevo);
+        }
 
         if (cambiaDocumento && docAnterior != null) {
             reservasPorDocumento.trasladarDocumento(docAnterior, docNuevo);
@@ -366,7 +382,7 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     // Actualiza el perfil del usuario con los campos proporcionados en el mapa.
     @Override
-    public UsuarioDto actualizarPerfil(String id, Map<String, String> campos) {
+    public UsuarioDto actualizarPerfil(String id, Map<String, String> campos, String usernameSolicitante) {
         log.info("Usuario actualizando su propio perfil. ID: {}", id);
         Usuario usuario = userRepo.findById(id)
                 .orElseThrow(() -> {
@@ -391,8 +407,17 @@ public class UsuarioServiceImpl implements UsuarioService {
         validarEdicion(cambios);
 
         String correoNuevo = cambios.getEmail() != null ? cambios.getEmail().trim() : null;
-        if (correoNuevo != null && !correoNuevo.equalsIgnoreCase(usuario.getCorreo()) && userRepo.existsByCorreo(correoNuevo)) {
-            throw new ConflictoDeNegocioException("Ese correo ya pertenece a otra cuenta.");
+        String correoAnterior = usuario.getCorreo();
+        boolean cambiaCorreo = correoNuevo != null && !correoNuevo.equalsIgnoreCase(correoAnterior);
+        if (cambiaCorreo) {
+            // Con el correo se recupera la contraseña: sin esto, una sesión abierta bastaba
+            // para quedarse con la cuenta. Va antes de mirar si el correo ya existe, para no
+            // decirle a quien no la sabe qué correos están registrados.
+            confirmacion.exigir(usernameSolicitante, campos.get("passwordActual"),
+                    "Escribe tu contraseña actual para cambiar el correo.");
+            if (userRepo.existsByCorreo(correoNuevo)) {
+                throw new ConflictoDeNegocioException("Ese correo ya pertenece a otra cuenta.");
+            }
         }
 
         if (cambios.getNombre() != null)   usuario.setNomUsr(cambios.getNombre().trim());
@@ -412,6 +437,9 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
 
         UsuarioDto resultado = userMapper.toDto(userRepo.save(usuario));
+        if (cambiaCorreo) {
+            avisos.correoCambiado(authRepo.findById(id).map(UsuarioAuth::getUser).orElse(id), correoAnterior, correoNuevo);
+        }
         log.info("Perfil del usuario ID: {} actualizado correctamente.", id);
         return resultado;
     }
