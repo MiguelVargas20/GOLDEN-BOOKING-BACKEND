@@ -24,6 +24,7 @@ Para producción configura estas variables de entorno:
 - `COOKIE_SAME_SITE` — SameSite de la cookie del refresh token (por defecto `None`, necesario con front y back en dominios distintos). **Requiere que el backend se sirva por HTTPS.**
 - `JWT_REFRESH_DIAS` — días que la sesión sigue abierta sin usarla (por defecto `7`).
 - `JWT_SESION_MAX_DIAS` — duración máxima de una sesión desde el login, aunque se use a diario (por defecto `30`).
+- `SWAGGER_ACTIVO` — `true` muestra la documentación de la API. Apagada por defecto; actívala solo en tu computador.
 - `APP_ZONA_HORARIA` — zona horaria del negocio (por defecto `America/Bogota`). El servidor puede correr en UTC; esta zona se usa para las reglas de cancelación, recordatorios y el `.ics`.
 - `APP_RESERVAS_CIERRE_MS` — cada cuánto corre el cierre automático de reservas (por defecto `1800000` = 30 min): finaliza las confirmadas que ya terminaron y vence las pendientes que nadie aprobó a tiempo (el cliente recibe un correo).
 - `DEMO_ACTIVA` — `false` apaga la cuenta de demostración (por defecto `true`).
@@ -46,7 +47,7 @@ api.tu-dominio.com {
 ```
 
 ## Endpoints principales
-La documentación completa (con ejemplos y "Probar") está en Swagger: `http://localhost:8080/swagger-ui.html`.
+La documentación completa (con ejemplos y "Probar") está en Swagger: `http://localhost:8080/swagger-ui.html` (corre el proyecto con `SWAGGER_ACTIVO=true`).
 
 | Módulo | Endpoints |
 |---|---|
