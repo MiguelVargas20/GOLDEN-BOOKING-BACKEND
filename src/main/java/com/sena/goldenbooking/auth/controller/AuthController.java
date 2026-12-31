@@ -83,6 +83,12 @@ public class AuthController {
     private static final int MAX_INTENTOS_RECUPERACION = 3;
     private static final int VENTANA_RECUPERACION_MINUTOS = 15;
 
+    // Además del límite por cuenta, uno por IP: sin él se podía probar una misma
+    // contraseña contra muchos usuarios, o pedir correos para muchas direcciones.
+    // Son más altos porque varias personas pueden compartir IP (la red de un colegio).
+    private static final int MAX_FALLOS_LOGIN_IP = 30;
+    private static final int MAX_RECUPERACIONES_IP = 15;
+
     // Misma longitud mínima que exige el registro (UsuarioRegistroDto). Antes
     // cambiar/restablecer aceptaba 6, así que se podía bajar a una más débil.
     private static final int LONGITUD_MINIMA_PASSWORD = 8;
@@ -112,13 +118,16 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<Map<String, Object>> login(@Valid @RequestBody LoginDto dto,
+                                                       HttpServletRequest request,
                                                        HttpServletResponse response) {
 
         // Rate limiting (Hallazgo 6): antes de gastar un intento contra el
         // AuthenticationManager, revisamos si esta cuenta ya se pasó del
         // límite de intentos fallidos en la ventana vigente.
         String claveLimite = "login:" + dto.getUsername().toLowerCase();
+        String claveIp = claveLoginIp(request);
         rateLimitService.verificarNoBloqueado(claveLimite, MAX_INTENTOS_LOGIN);
+        rateLimitService.verificarNoBloqueado(claveIp, MAX_FALLOS_LOGIN_IP);
 
         try {
             authManager.authenticate(
@@ -128,6 +137,7 @@ public class AuthController {
             // dejamos que la excepción original siga su curso normal
             // (el GlobalExceptionHandler ya sabe manejarla).
             rateLimitService.registrarIntento(claveLimite, VENTANA_LOGIN_MINUTOS);
+            rateLimitService.registrarIntento(claveIp, VENTANA_LOGIN_MINUTOS);
             throw ex;
         }
 
@@ -144,7 +154,8 @@ public class AuthController {
                 "Debes verificar tu cuenta antes de iniciar sesión. Revisa tu correo.", "/auth/login"));
         }
 
-        // Login exitoso: reseteamos el contador de intentos fallidos.
+        // Login exitoso: reseteamos el contador de intentos fallidos de la cuenta.
+        // El de la IP no: si no, bastaría entrar a una cuenta propia para seguir probando otras.
         rateLimitService.limpiar(claveLimite);
 
         return ResponseEntity.ok(abrirSesion(auth, perfil, response));
@@ -165,6 +176,11 @@ public class AuthController {
         Map<String, Object> respuesta = abrirSesion(auth, perfil, response);
         respuesta.put("demo", true);
         return ResponseEntity.ok(respuesta);
+    }
+
+    /** Un solo contador por IP para los dos sitios donde se puede adivinar una contraseña. */
+    private static String claveLoginIp(HttpServletRequest request) {
+        return "login-ip:" + request.getRemoteAddr();
     }
 
     /** Emite el access token y la cookie de refresh, y arma la respuesta que espera el frontend. */
@@ -275,7 +291,8 @@ public class AuthController {
     }
 
     @PostMapping("/recuperar-password")
-    public ResponseEntity<Map<String, Object>> recuperarPassword(@RequestBody Map<String, String> body) {
+    public ResponseEntity<Map<String, Object>> recuperarPassword(@RequestBody Map<String, String> body,
+                                                                 HttpServletRequest request) {
         String username = body.get("username");
         String passwordAntigua = body.get("passwordAntigua");
         String nuevaPassword = body.get("nuevaPassword");
@@ -291,7 +308,9 @@ public class AuthController {
         // ("login:<usuario>"): los intentos fallidos en cualquiera de los dos
         // suman contra el mismo límite de 5 cada 15 minutos.
         String claveLimite = "login:" + username.toLowerCase();
+        String claveIp = claveLoginIp(request);
         rateLimitService.verificarNoBloqueado(claveLimite, MAX_INTENTOS_LOGIN);
+        rateLimitService.verificarNoBloqueado(claveIp, MAX_FALLOS_LOGIN_IP);
 
         // Mismo mensaje exista o no el usuario: antes respondía 404 "Usuario
         // no encontrado" vs 400 "contraseña incorrecta", lo que permitía
@@ -299,6 +318,7 @@ public class AuthController {
         UsuarioAuth auth = authRepo.findByUser(username).orElse(null);
         if (auth == null || !passwordEncoder.matches(passwordAntigua, auth.getPwd())) {
             rateLimitService.registrarIntento(claveLimite, VENTANA_LOGIN_MINUTOS);
+            rateLimitService.registrarIntento(claveIp, VENTANA_LOGIN_MINUTOS);
             throw new SolicitudInvalidaException("Usuario o contraseña actual incorrectos.");
         }
 
@@ -365,7 +385,8 @@ public class AuthController {
     }
 
     @PostMapping("/solicitar-recuperacion")
-    public ResponseEntity<Map<String, Object>> solicitarRecuperacion(@RequestBody Map<String, String> body) {
+    public ResponseEntity<Map<String, Object>> solicitarRecuperacion(@RequestBody Map<String, String> body,
+                                                                     HttpServletRequest request) {
         String correo = body.get("correo");
 
         // Rate limiting (Hallazgo 6): sin esto, cualquiera podía golpear este
@@ -376,8 +397,11 @@ public class AuthController {
         // registrados, rompiendo la protección anti-enumeración que ya
         // tenías (la respuesta es igual exista o no el correo).
         String claveLimite = "recuperacion:" + (correo != null ? correo.toLowerCase() : "desconocido");
+        String claveIp = "recuperacion-ip:" + request.getRemoteAddr();
         rateLimitService.verificarNoBloqueado(claveLimite, MAX_INTENTOS_RECUPERACION);
+        rateLimitService.verificarNoBloqueado(claveIp, MAX_RECUPERACIONES_IP);
         rateLimitService.registrarIntento(claveLimite, VENTANA_RECUPERACION_MINUTOS);
+        rateLimitService.registrarIntento(claveIp, VENTANA_RECUPERACION_MINUTOS);
 
         Usuario usuario = usuarioRepo.findByCorreo(correo).orElse(null);
 

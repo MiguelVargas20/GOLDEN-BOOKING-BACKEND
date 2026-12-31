@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import com.sena.goldenbooking.auth.service.RateLimitService;
 import com.sena.goldenbooking.compartido.exception.AccesoDenegadoException;
 import com.sena.goldenbooking.compartido.web.Paginacion;
 import com.sena.goldenbooking.security.AutenticacionUtils;
@@ -16,6 +17,7 @@ import com.sena.goldenbooking.usuarios.dto.UsuarioRegistroDto;
 import com.sena.goldenbooking.usuarios.model.Rol;
 import com.sena.goldenbooking.usuarios.service.UsuarioService;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 @Tag(name = "Usuarios", description = "Registro, perfil y administración de usuarios.")
@@ -23,15 +25,26 @@ import jakarta.validation.Valid;
 @RequestMapping("/api/usuarios")
 public class UsuarioController {
 
-    private final UsuarioService usuarioService;
+    // Registros por IP: cada uno envía un correo, y el plan gratis de Brevo tiene un
+    // máximo diario. Sin límite, cualquiera podía gastarlo o llenar la base de cuentas.
+    private static final int MAX_REGISTROS_IP = 10;
+    private static final int VENTANA_REGISTRO_MINUTOS = 60;
 
-    public UsuarioController(UsuarioService usuarioService) {
+    private final UsuarioService usuarioService;
+    private final RateLimitService rateLimitService;
+
+    public UsuarioController(UsuarioService usuarioService, RateLimitService rateLimitService) {
         this.usuarioService = usuarioService;
+        this.rateLimitService = rateLimitService;
     }
 
     // POST /api/usuarios/registro
     @PostMapping("/registro")
-    public ResponseEntity<UsuarioRegistroDto> registrar(@Valid @RequestBody UsuarioRegistroDto dto) {
+    public ResponseEntity<UsuarioRegistroDto> registrar(@Valid @RequestBody UsuarioRegistroDto dto,
+                                                        HttpServletRequest request) {
+        String claveLimite = "registro:" + request.getRemoteAddr();
+        rateLimitService.verificarNoBloqueado(claveLimite, MAX_REGISTROS_IP);
+        rateLimitService.registrarIntento(claveLimite, VENTANA_REGISTRO_MINUTOS);
         return ResponseEntity.status(HttpStatus.CREATED).body(usuarioService.registrarUsuario(dto));
     }
 
