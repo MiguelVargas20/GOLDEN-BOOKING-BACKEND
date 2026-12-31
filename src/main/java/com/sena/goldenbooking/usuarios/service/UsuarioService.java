@@ -48,7 +48,7 @@ public interface UsuarioService {
     Page<UsuarioDto> listarUsuariosPaginados(Pageable pageable);
 
     // Actualiza el perfil del usuario con los campos proporcionados en el mapa.
-    UsuarioDto actualizarPerfil(String id, Map<String, String> campos);
+    UsuarioDto actualizarPerfil(String id, Map<String, String> campos, String usernameSolicitante);
 
     /**
      * Resuelve el número de documento del usuario a partir de su username

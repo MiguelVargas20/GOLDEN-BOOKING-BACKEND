@@ -38,7 +38,7 @@ import com.sena.goldenbooking.compartido.exception.RecursoNoEncontradoException;
 import com.sena.goldenbooking.compartido.exception.RefreshTokenInvalidoException;
 import com.sena.goldenbooking.compartido.exception.RespuestaError;
 import com.sena.goldenbooking.compartido.exception.SolicitudInvalidaException;
-import com.sena.goldenbooking.compartido.web.IpVisitante;
+import com.sena.goldenbooking.compartido.web.Visitante;
 import com.sena.goldenbooking.demo.CuentaDemoService;
 import com.sena.goldenbooking.security.JwtService;
 import com.sena.goldenbooking.usuarios.model.Documento;
@@ -88,8 +88,8 @@ public class AuthController {
     private String cookieSameSite;
 
     // Rate limiting: máximo de intentos antes de bloquear, y minutos que dura el bloqueo.
-    private static final int MAX_INTENTOS_LOGIN = 5;
-    private static final int VENTANA_LOGIN_MINUTOS = 15;
+    private static final int MAX_INTENTOS_LOGIN = RateLimitService.MAX_INTENTOS_LOGIN;
+    private static final int VENTANA_LOGIN_MINUTOS = RateLimitService.VENTANA_LOGIN_MINUTOS;
     private static final int MAX_ENTRADAS_DEMO = 20;
     private static final int MAX_INTENTOS_RECUPERACION = 3;
     private static final int VENTANA_RECUPERACION_MINUTOS = 15;
@@ -135,7 +135,7 @@ public class AuthController {
         // Rate limiting (Hallazgo 6): antes de gastar un intento contra el
         // AuthenticationManager, revisamos si esta cuenta ya se pasó del
         // límite de intentos fallidos en la ventana vigente.
-        String claveLimite = "login:" + dto.getUsername().toLowerCase();
+        String claveLimite = RateLimitService.claveLogin(dto.getUsername());
         rateLimitService.verificarNoBloqueado(claveLimite, MAX_INTENTOS_LOGIN);
         rateLimitService.verificarIp(LIMITE_LOGIN_IP, request, MAX_FALLOS_LOGIN_IP);
 
@@ -167,7 +167,7 @@ public class AuthController {
         // Login exitoso: reseteamos el contador de intentos fallidos de la cuenta.
         // El de la IP no: si no, bastaría entrar a una cuenta propia para seguir probando otras.
         rateLimitService.limpiar(claveLimite);
-        avisos.ingreso(auth, perfil, IpVisitante.de(request));
+        avisos.ingreso(auth, perfil, Visitante.de(request));
 
         return ResponseEntity.ok(abrirSesion(auth, perfil, dto.isRecordarme(), response));
     }
@@ -303,7 +303,7 @@ public class AuthController {
         // saltándose el bloqueo del login. Usa el MISMO contador que el login
         // ("login:<usuario>"): los intentos fallidos en cualquiera de los dos
         // suman contra el mismo límite de 5 cada 15 minutos.
-        String claveLimite = "login:" + username.toLowerCase();
+        String claveLimite = RateLimitService.claveLogin(username);
         rateLimitService.verificarNoBloqueado(claveLimite, MAX_INTENTOS_LOGIN);
         rateLimitService.verificarIp(LIMITE_LOGIN_IP, request, MAX_FALLOS_LOGIN_IP);
 

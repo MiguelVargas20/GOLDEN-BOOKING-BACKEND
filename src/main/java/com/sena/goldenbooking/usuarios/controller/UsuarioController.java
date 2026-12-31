@@ -117,7 +117,7 @@ public class UsuarioController {
             @RequestBody Map<String, String> campos,
             Authentication authentication) {
         validarPropioPerfil(id, authentication);
-        return ResponseEntity.ok(usuarioService.actualizarPerfil(id, campos));
+        return ResponseEntity.ok(usuarioService.actualizarPerfil(id, campos, authentication.getName()));
     }
 
     // Un ADMIN puede operar sobre el perfil de cualquiera. Los demás roles solo

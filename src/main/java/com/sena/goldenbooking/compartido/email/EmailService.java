@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
@@ -13,8 +14,10 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
 
 import com.sena.goldenbooking.compartido.config.ZonaHoraria;
+import com.sena.goldenbooking.compartido.web.Visitante;
 import jakarta.mail.internet.MimeMessage;
 import net.fortuna.ical4j.data.CalendarOutputter;
 import net.fortuna.ical4j.model.Calendar;
@@ -29,6 +32,14 @@ public class EmailService {
 
     private static final DateTimeFormatter FECHA =
             DateTimeFormatter.ofPattern("d 'de' MMMM 'a las' h:mm a", Locale.forLanguageTag("es-CO"));
+
+    private static final DateTimeFormatter FECHA_CORTA =
+            DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.forLanguageTag("es-CO"));
+
+    private static final String BOTON_CAMBIAR_PASSWORD = """
+            <a href="{web}/forgot" style="display:inline-block;background:#f68b1e;color:#1a1a2e;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;margin-top:5px;">
+                        No fui yo: cambiar mi contraseña
+                    </a>""";
 
     private final JavaMailSender mailSender;
     // Hostings que bloquean SMTP, como Render: ver enviarPorHttps
@@ -124,26 +135,67 @@ public class EmailService {
     /** Si no lo hizo el dueño de la cuenta, se entera a tiempo para recuperarla. */
     @Async
     public void enviarAvisoPasswordCambiada(String destinatario, String usuario) {
-        enviarCorreoSimple(destinatario, "Tu contraseña cambió - Golden Booking", """
-                Hola, %s:
-
-                La contraseña de tu cuenta cambió el %s. Se cerraron las sesiones abiertas.
-
-                Si fuiste tú, no tienes que hacer nada.
-                Si no fuiste tú, recupera tu cuenta ahora: %s/forgot
-                """.formatted(usuario, FECHA.format(ZonaHoraria.ahora()), frontendUrl));
+        enviarAviso(destinatario, "Tu contraseña cambió", usuario,
+                "La contraseña de tu cuenta cambió y se cerraron las sesiones abiertas.",
+                Map.of(), BOTON_CAMBIAR_PASSWORD);
     }
 
+    /** @param visitante desde dónde y con qué entró; lo que no se sepa no se muestra */
     @Async
-    public void enviarAvisoIngresoAdmin(String destinatario, String usuario, String ip) {
-        enviarCorreoSimple(destinatario, "Nuevo ingreso de administrador - Golden Booking", """
-                Hola, %s:
+    public void enviarAvisoIngresoAdmin(String destinatario, String usuario, Visitante visitante) {
+        Map<String, String> datos = new LinkedHashMap<>();
+        if (visitante.lugar() != null) datos.put("Dónde", "Cerca de " + visitante.lugar());
+        if (visitante.dispositivo() != null) datos.put("Dispositivo", visitante.dispositivo());
+        enviarAviso(destinatario, "Nuevo ingreso de administrador", usuario,
+                "Alguien entró con tu cuenta de administrador.", datos, BOTON_CAMBIAR_PASSWORD);
+    }
 
-                Alguien entró con tu cuenta de administrador el %s, desde la dirección %s.
+    /**
+     * Va al correo anterior. Sin botón: el enlace para recuperar la contraseña ya
+     * llegaría al correo nuevo, así que solo la administración puede devolver la cuenta.
+     */
+    @Async
+    public void enviarAvisoCorreoCambiado(String destinatario, String usuario, String correoNuevo) {
+        enviarAviso(destinatario, "El correo de tu cuenta cambió", usuario,
+                "Desde ahora los avisos de tu cuenta llegan a otro correo.",
+                Map.of("Correo nuevo", ocultar(correoNuevo)),
+                "<p style=\"color:#4a5568;\"><strong>¿No fuiste tú?</strong> Responde a este correo cuanto antes y te ayudamos a recuperar tu cuenta.</p>");
+    }
 
-                Si fuiste tú, no tienes que hacer nada.
-                Si no fuiste tú, cambia tu contraseña ahora: %s/forgot
-                """.formatted(usuario, FECHA.format(ZonaHoraria.ahora()), ip, frontendUrl));
+    /** "ana.paz@gmail.com" → "a•••@gmail.com" */
+    private static String ocultar(String correo) {
+        int arroba = correo.indexOf('@');
+        return correo.charAt(0) + "•••" + correo.substring(Math.max(arroba, 1));
+    }
+
+    /**
+     * Aviso de seguridad con el mismo aspecto de los demás correos. La fecha va también en
+     * el asunto: Gmail agrupa los correos con el mismo asunto y esconde lo que se repite,
+     * que aquí es justo lo que hay que hacer si no fue uno.
+     */
+    private void enviarAviso(String destinatario, String titulo, String usuario, String mensaje,
+            Map<String, String> datos, String siNoFuiste) {
+        LocalDateTime ahora = ZonaHoraria.ahora();
+        StringBuilder filas = new StringBuilder(fila("Cuándo", FECHA.format(ahora)));
+        datos.forEach((nombre, valor) -> filas.append(fila(nombre, valor)));
+
+        enviarCorreoHtml(destinatario, titulo + " · " + FECHA_CORTA.format(ahora), """
+                <div style="font-family:'Poppins',Arial,sans-serif;max-width:500px;margin:auto;padding:30px;border-radius:12px;border:1px solid #eee;">
+                    <h2 style="color:#1a1a2e;margin-top:0;">%s</h2>
+                    <p style="color:#4a5568;">Hola, <strong>%s</strong>. %s</p>
+                    <table role="presentation" style="width:100%%;background:#f7f7f9;border-radius:8px;padding:8px 14px;margin:18px 0;">%s</table>
+                    <p style="color:#4a5568;">Si fuiste tú, no tienes que hacer nada.</p>
+                    %s
+                    <p style="color:#718096;font-size:0.85rem;margin:25px 0 0;">Golden Booking · Club Valle Dorado</p>
+                </div>
+                """.formatted(titulo, HtmlUtils.htmlEscape(usuario, "UTF-8"), mensaje, filas,
+                        siNoFuiste.replace("{web}", frontendUrl)));
+    }
+
+    private static String fila(String nombre, String valor) {
+        return """
+                <tr><td style="color:#718096;padding:6px 12px 6px 0;white-space:nowrap;">%s</td>\
+                <td style="color:#1a1a2e;font-weight:600;padding:6px 0;">%s</td></tr>""".formatted(nombre, HtmlUtils.htmlEscape(valor, "UTF-8"));
     }
 
     /**

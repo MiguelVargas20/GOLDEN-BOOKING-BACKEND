@@ -50,7 +50,9 @@ class UsuarioServiceImplTest {
         service = new UsuarioServiceImpl(userRepo, authRepo, mock(UsuarioMapper.class),
                 encoder, emailService, tokenService, mock(RefreshTokenService.class),
                 mock(com.sena.goldenbooking.reservas.service.ReservasPorDocumentoService.class),
-                mock(com.sena.goldenbooking.auditoria.AuditoriaService.class));
+                mock(com.sena.goldenbooking.auditoria.AuditoriaService.class),
+                mock(com.sena.goldenbooking.auth.service.AvisosSeguridadService.class),
+                mock(com.sena.goldenbooking.auth.service.ConfirmacionPassword.class));
 
         when(userRepo.save(any(Usuario.class))).thenAnswer(inv -> {
             Usuario u = inv.getArgument(0);
