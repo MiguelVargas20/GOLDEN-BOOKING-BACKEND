@@ -328,7 +328,7 @@ public class AuthController {
         }
 
         rateLimitService.limpiar(claveLimite);
-        auth.setPwd(passwordEncoder.encode(nuevaPassword));
+        auth.cambiarPassword(passwordEncoder.encode(nuevaPassword)); // también invalida los tokens ya emitidos
         authRepo.save(auth);
 
         // Cambió la contraseña: se cierran las sesiones abiertas en otros
@@ -435,7 +435,7 @@ public class AuthController {
         UsuarioAuth auth = authRepo.findById(usuario.getId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Credenciales no encontradas"));
 
-        auth.setPwd(passwordEncoder.encode(nuevaPassword));
+        auth.cambiarPassword(passwordEncoder.encode(nuevaPassword)); // también invalida los tokens ya emitidos
         authRepo.save(auth);
         tokenService.invalidarToken(token);
 

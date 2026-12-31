@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
@@ -34,6 +35,7 @@ class JwtFilterTest {
     private UsuarioRepository usuarioRepo;
     private JwtFilter filtro;
     private String token;
+    private UsuarioAuth auth;
 
     @BeforeEach
     void setUp() {
@@ -46,7 +48,7 @@ class JwtFilterTest {
         // El token dice ROL_ADMIN a propósito: el filtro debe ignorarlo y usar la BD
         token = jwtService.generarToken("ana", List.of("ROL_ADMIN"), "Ana", "Paz", "u1");
 
-        UsuarioAuth auth = new UsuarioAuth();
+        auth = new UsuarioAuth();
         auth.setId("u1");
         auth.setUser("ana");
         auth.setRls(List.of(Rol.ROL_CLIENTE));
@@ -100,6 +102,29 @@ class JwtFilterTest {
 
         assertNull(SecurityContextHolder.getContext().getAuthentication());
         assertEquals(JwtFilter.MOTIVO_CUENTA_INACTIVA, req.getAttribute(JwtFilter.ATRIBUTO_MOTIVO));
+    }
+
+    @Test
+    void alCambiarLaPasswordElTokenAnteriorDejaDeServir() throws Exception {
+        usuarioConEstado(EstadoUsuario.ACTIVO);
+        auth.setSesionesDesde(new Date(System.currentTimeMillis() + 2000)); // cambio posterior al token
+
+        MockHttpServletRequest req = ejecutar();
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        assertEquals(JwtFilter.MOTIVO_SESION_EXPIRADA, req.getAttribute(JwtFilter.ATRIBUTO_MOTIVO));
+    }
+
+    @Test
+    void elTokenNuevoSirveAunqueSeEntreEnElMismoSegundoDelCambio() throws Exception {
+        usuarioConEstado(EstadoUsuario.ACTIVO);
+        auth.cambiarPassword("hash-nuevo");
+        token = jwtService.generarToken("ana", List.of("ROL_CLIENTE"), "Ana", "Paz", "u1");
+
+        ejecutar();
+
+        assertEquals("hash-nuevo", auth.getPwd());
+        assertNotNull(SecurityContextHolder.getContext().getAuthentication());
     }
 
     @Test

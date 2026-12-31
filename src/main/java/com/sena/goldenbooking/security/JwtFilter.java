@@ -1,6 +1,7 @@
 package com.sena.goldenbooking.security;
 
 import java.io.IOException;
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
@@ -126,7 +127,7 @@ public class JwtFilter extends OncePerRequestFilter {
             // 1. Firma y expiración: obtenerClaims lanza ExpiredJwtException si
             //    expiró o JwtException si fue alterado (se manejan abajo, así el
             //    frontend puede distinguir "tu sesión expiró" de "token inválido").
-            jwtService.obtenerClaims(token);
+            Date emitido = jwtService.obtenerClaims(token).getIssuedAt();
 
             // 2. Lista negra (logout)
             if (tokenInvalidadoRepo.existsById(token)) {
@@ -143,7 +144,14 @@ public class JwtFilter extends OncePerRequestFilter {
                 return ResultadoToken.rechazado(MOTIVO_CUENTA_INACTIVA);
             }
 
-            // 4. Roles desde la BD, no desde el token
+            // 4. Si cambió la contraseña, los tokens anteriores dejan de servir (podrían ser robados)
+            Date sesionesDesde = auth.get().getSesionesDesde();
+            if (sesionesDesde != null && (emitido == null || emitido.before(sesionesDesde))) {
+                log.warn("Token anterior al cambio de contraseña de {}. IP: {} | Endpoint: {}", username, ip, uri);
+                return ResultadoToken.rechazado(MOTIVO_SESION_EXPIRADA);
+            }
+
+            // 5. Roles desde la BD, no desde el token
             List<SimpleGrantedAuthority> authorities = auth.get().getRls().stream()
                     .map(rol -> new SimpleGrantedAuthority(rol.name()))
                     .toList();
